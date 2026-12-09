@@ -16,6 +16,7 @@ Usage:
   python esp_api.py whoami                       check the key works (prints the client id and token lifetime only)
   python esp_api.py get /api/external/v1/catalog
   python esp_api.py get /api/external/v1/jobs/TEST-1001
+  python esp_api.py quote order.json             POST quotes: print price ex VAT and delivery (nothing is created)
   python esp_api.py validate order.json          POST jobs?validateOnly=true (nothing is created)
   python esp_api.py submit order.json            POST jobs (creates the order; live keys print and charge)
   python esp_api.py upload artwork.pdf           upload a PDF; prints the esp-file:// URL for artworkUrl
@@ -288,6 +289,8 @@ def main(args):
                           "sandbox": client_id.startswith("esp_test_"), "credentials": source}, indent=2))
     elif command == "get" and len(args) == 2:
         show(*authed("GET", args[1]))
+    elif command == "quote" and len(args) == 2:
+        show(*authed("POST", "/api/external/v1/quotes", read_order(args[1]), "application/json"))
     elif command in ("validate", "submit") and len(args) == 2:
         query = "?validateOnly=true" if command == "validate" else ""
         show(*authed("POST", "/api/external/v1/jobs" + query, read_order(args[1]), "application/json"))

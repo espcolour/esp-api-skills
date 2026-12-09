@@ -154,9 +154,20 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
   - `productionPrice`: the print price for the whole quantity, excluding delivery.
   - `deliveryPrice`: optional, the agreed delivery charge.
 - Amounts are in the order's `currency` (normally `GBP`) and exclude VAT.
-- Never invent a price. If the user hasn't given one, ask them for the agreed price.
-- **Coming next:** a pricing endpoint will accept exactly this order format and return the price. Then the
-  flow becomes: send the order to get the price, put that price in `jobPricing`, then submit.
+- Never invent a price. Get one with `quote` (below), or ask the user for the price they agreed with ESP.
+
+### Getting a price first
+
+`POST /api/external/v1/quotes` takes the same `{ "order": { … } }` body and creates nothing. Artwork and
+addresses aren't needed for a price. With the helper: `python scripts/esp_api.py quote order.json`.
+
+- Each job comes back `priced` with `priceExVat` (at the order's `serviceLevel`) and `services` (the price,
+  working days and dispatch date for each service level), or `price_on_request` with a reason.
+- `totalExVat` is the sum, or `null` if any job is `price_on_request`.
+- Prices are trade prices for **print only**: VAT and delivery are not included (`deliveryIncluded: false`).
+- A quote is a guide. Show the user the prices, and on their go-ahead put each job's `priceExVat` in
+  `jobPricing.productionPrice` and submit.
+- A `503` means pricing is unavailable for now: retry later, or ask the user for the agreed price.
 
 ### Component fields
 
