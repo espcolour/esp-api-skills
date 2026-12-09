@@ -3,14 +3,42 @@
 AI skills for sending print jobs to [ESPColour](https://www.espcolour.co.uk) through the ESP partner API, from
 [ESP API Hub](https://partner-api.printesp.co.uk/portal).
 
-## Claude Code (updates itself)
+## Claude Code (recommended: updates itself)
+
+Type these in Claude Code:
 
 ```
 /plugin marketplace add espcolour/esp-api-skills
 /plugin install esp-print-jobs@espcolour
 ```
 
-Claude Code picks up new versions when it refreshes the marketplace (or run `/plugin marketplace update espcolour`).
+Or in a terminal:
+
+```
+claude plugin marketplace add espcolour/esp-api-skills; claude plugin install esp-print-jobs@espcolour
+```
+
+New versions arrive automatically when Claude Code refreshes the marketplace (or run
+`/plugin marketplace update espcolour`). If you have an older downloaded copy in `~/.claude/skills/esp-print-jobs`,
+delete it so Claude doesn't load two versions.
+
+### For your whole team
+
+Add this to your project's `.claude/settings.json` and commit it. Everyone who opens the project in Claude Code is
+asked to install the skill, and it stays up to date for all of them:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "espcolour": {
+      "source": { "source": "github", "repo": "espcolour/esp-api-skills" }
+    }
+  },
+  "enabledPlugins": {
+    "esp-print-jobs@espcolour": true
+  }
+}
+```
 
 ## Claude app (claude.ai, Desktop)
 
