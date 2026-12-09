@@ -1,0 +1,7 @@
+{
+  "name": "esp-print-jobs",
+  "description": "Send print jobs to ESPColour through the ESP partner API and follow them to despatch.",
+  "author": { "name": "ESPColour", "url": "https://www.espcolour.co.uk" },
+  "homepage": "https://partner-api.printesp.co.uk/portal",
+  "keywords": ["print", "espcolour", "orders", "api"]
+}

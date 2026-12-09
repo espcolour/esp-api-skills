@@ -1,0 +1,14 @@
+{
+  "name": "espcolour",
+  "owner": { "name": "ESPColour", "url": "https://www.espcolour.co.uk" },
+  "metadata": { "description": "ESPColour's AI skills for sending print jobs through the ESP partner API." },
+  "plugins": [
+    {
+      "name": "esp-print-jobs",
+      "source": "./plugins/esp-print-jobs",
+      "description": "Send print jobs to ESPColour through the ESP partner API and follow them to despatch.",
+      "category": "integrations",
+      "homepage": "https://partner-api.printesp.co.uk/portal"
+    }
+  ]
+}
