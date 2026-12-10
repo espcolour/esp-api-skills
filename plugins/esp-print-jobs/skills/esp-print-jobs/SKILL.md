@@ -154,7 +154,7 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
   - `productionPrice`: the print price for the whole quantity, excluding delivery.
   - `deliveryPrice`: optional, the agreed delivery charge.
 - Amounts are in the order's `currency` (normally `GBP`) and exclude VAT.
-- Never invent a price. Get one with `quote` (below), or ask the user for the price they agreed with ESP.
+- Never invent a price. Get one with `quote` (below) and send its `quoteId`, or ask the user for the price they agreed with ESP.
 
 ### Getting a price first
 
@@ -165,8 +165,12 @@ addresses aren't needed for a price. With the helper: `python scripts/esp_api.py
   working days and dispatch date for each service level), or `price_on_request` with a reason.
 - `totalExVat` is the sum, or `null` if any job is `price_on_request`.
 - Prices are trade prices for **print only**: VAT and delivery are not included (`deliveryIncluded: false`).
-- A quote is a guide. Show the user the prices, and on their go-ahead put each job's `priceExVat` in
-  `jobPricing.productionPrice` and submit.
+- To order at the quoted prices, show the user the prices and, on their go-ahead, add the quote's
+  `quoteId` to the order (`"order": { "quoteId": "Q-…", … }`) and submit within 7 days. ESP then sets each
+  job's `jobPricing.productionPrice` from the quote; don't set it yourself.
+- Keep the jobs as quoted. A job whose quantity, size, paper, colours, finish, binding, pages or fold has
+  changed is refused with `422 quote_mismatch` (the `details` name the job): get a new quote. An unknown or
+  expired quote is `quote_not_found` / `quote_expired`.
 - A `503` means pricing is unavailable for now: retry later, or ask the user for the agreed price.
 
 ### Component fields
