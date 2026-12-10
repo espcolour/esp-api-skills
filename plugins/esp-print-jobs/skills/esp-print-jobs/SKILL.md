@@ -120,7 +120,7 @@ agent, or your own integration). Credentials stay in that environment, never in 
      `{ "access_token", "token_type": "Bearer", "expires_in": 900 }`.
    - Send the token as `Authorization: Bearer <access_token>`. It lasts 15 minutes; get a new one when it expires.
    - The helper script fetches a token on every call, from the saved login or the environment variables.
-   - Your PrintMX customer account is taken from the key; no call takes a customer parameter.
+   - Your PrintMX customer account is taken from the key; no call takes a customer parameter. Never ask the user for a customer code.
 5. **Revoking a key.** Revoke a key in the portal when it is no longer needed or may have leaked. It stops working
    at once; any tokens already issued expire within 15 minutes.
 
@@ -253,7 +253,7 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | Field | Required | Notes |
 |---|---|---|
 | `orderReference` | yes (Order) | 1–80 characters: letters, digits, `.`, `_` or `-`, starting with a letter or digit. Your key for this order; stored in upper case. |
-| `customerCode` | yes | Your customer code, as given to you by PrintMX. |
+| `customerCode` | no | Leave it out. MXAPI takes your customer from your API key and ignores any value sent. |
 | `currency` | yes | `GBP`. |
 | `priceRequestId` | no | A `PR-…` id from a price request in the last 7 days. See above. |
 | `requiredDate` | no | `YYYY-MM-DD`: the despatch date you need. |
@@ -435,7 +435,6 @@ With more than one delivery, give each a `quantity`, and the quantities must add
 {
   "type": "PriceRequest",
   "order": {
-    "customerCode": "<your customer code>",
     "currency": "GBP",
     "serviceLevel": "Standard",
     "jobs": [ { "...": "one or more jobs as above; artwork and deliveries optional" } ]
@@ -449,7 +448,6 @@ With more than one delivery, give each a `quantity`, and the quantities must add
   "order": {
     "orderReference": "TEST-1001",
     "priceRequestId": "PR-1A2B3C4D",
-    "customerCode": "<your customer code>",
     "currency": "GBP",
     "serviceLevel": "Standard",
     "requiredDate": "2026-12-20",
@@ -543,7 +541,6 @@ A new webhook's first run only records the current state; you get events for cha
 
 ## Debugging checklist
 
-- **`400 invalid_request` on `order.customerCode`:** add your customer code to the order.
 - **`400 invalid_type`:** send `"type": "Order"` or `"type": "PriceRequest"` at the top level, next to `order`.
 - **`422 price_request_mismatch`:** a job changed since it was priced. Send a new PriceRequest, or leave
   `priceRequestId` out so the Order is priced on arrival.
