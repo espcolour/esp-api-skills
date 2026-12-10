@@ -8,7 +8,7 @@ it). Nothing secret is typed, pasted or printed.
 Or set environment variables (they win over the saved login; use them in CI):
   ESP_CLIENT_ID       e.g. esp_test_...  (sandbox) or esp_live_... (live)
   ESP_CLIENT_SECRET   the key's secret, shown once in ESP API Hub
-  ESP_BASE_URL        optional, default https://partner-api.printesp.co.uk
+  ESP_BASE_URL        optional, default https://mxapi.ai
 
 Usage:
   python esp_api.py login                        sign in with the browser (run it again if it says it is still waiting)
@@ -39,7 +39,7 @@ import urllib.request
 import uuid
 import webbrowser
 
-BASE = os.environ.get("ESP_BASE_URL", "https://partner-api.printesp.co.uk").rstrip("/")
+BASE = os.environ.get("ESP_BASE_URL", "https://mxapi.ai").rstrip("/")
 # Says what is calling. Cloudflare in front of the API turns away Python's default "Python-urllib/3.x" (error 1010).
 USER_AGENT = f"esp-print-jobs/1 (Python {sys.version_info[0]}.{sys.version_info[1]})"
 

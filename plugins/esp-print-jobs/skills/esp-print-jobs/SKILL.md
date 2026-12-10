@@ -1,6 +1,6 @@
 ---
 name: esp-print-jobs
-description: Send print jobs to ESPColour through the ESP partner API and follow them to despatch. Use when building, testing or debugging an integration that submits orders to ESP (partner-api.printesp.co.uk), writes order JSON for flyers, leaflets, booklets, books, business cards or other print products, uploads artwork, checks job status or tracking, or handles ESP webhooks.
+description: Send print jobs to ESPColour through the ESP partner API and follow them to despatch. Use when building, testing or debugging an integration that submits orders to ESP (mxapi.ai, formerly partner-api.printesp.co.uk), writes order JSON for flyers, leaflets, booklets, books, business cards or other print products, uploads artwork, checks job status or tracking, or handles ESP webhooks.
 ---
 
 # ESPColour partner API: print jobs
@@ -8,10 +8,10 @@ description: Send print jobs to ESPColour through the ESP partner API and follow
 ESPColour prints and despatches your orders. You send an order as JSON; ESP validates it, creates it in
 production, fetches and processes the artwork, prints it and ships it. You follow it by polling or webhooks.
 
-- **Base URL:** `https://partner-api.printesp.co.uk`
-- **Live reference:** `https://partner-api.printesp.co.uk/docs` (OpenAPI at `/openapi.json`). If anything here
+- **Base URL:** `https://mxapi.ai`
+- **Live reference:** `https://mxapi.ai/docs` (OpenAPI at `/openapi.json`). If anything here
   disagrees with the live OpenAPI document, the OpenAPI document wins.
-- **Portal:** `https://partner-api.printesp.co.uk/portal`, where you create API keys, add colleagues, set up
+- **Portal:** `https://mxapi.ai/portal`, where you create API keys, add colleagues, set up
   webhooks and see your jobs.
 - **Helper script:** `scripts/esp_api.py` in this skill (Python 3.8+, standard library only).
 
@@ -82,7 +82,7 @@ agent, or your own integration). Credentials stay in that environment, never in 
 **Where it works:**
 - Coding agents and terminals that run on your machine or CI (for example Claude Code, Cursor or Codex) read the
   environment variables directly.
-- Chat apps whose code runs in a hosted sandbox may not be able to reach `partner-api.printesp.co.uk` or hold
+- Chat apps whose code runs in a hosted sandbox may not be able to reach `mxapi.ai` or hold
   secrets safely. Use them to write and check order JSON, and send it from your own machine or system.
 
 ## 1. Read the catalog first

@@ -8,7 +8,7 @@
       "source": "./plugins/esp-print-jobs",
       "description": "Send print jobs to ESPColour through the ESP partner API and follow them to despatch.",
       "category": "integrations",
-      "homepage": "https://partner-api.printesp.co.uk/portal"
+      "homepage": "https://mxapi.ai/portal"
     }
   ]
 }

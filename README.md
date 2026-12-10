@@ -1,7 +1,7 @@
 # ESPColour AI skills
 
 AI skills for sending print jobs to [ESPColour](https://www.espcolour.co.uk) through the ESP partner API, from
-[ESP API Hub](https://partner-api.printesp.co.uk/portal).
+[MXAPI](https://mxapi.ai/portal).
 
 ## Set up in one step (recommended)
 
@@ -63,7 +63,7 @@ asked to install the skill, and it stays up to date for all of them:
 
 ## Claude app (claude.ai, Desktop)
 
-Download [`esp-print-jobs.zip`](https://partner-api.printesp.co.uk/portal/esp-print-jobs.zip) and upload it under
+Download [`esp-print-jobs.zip`](https://mxapi.ai/portal/esp-print-jobs.zip) and upload it under
 Settings → Capabilities → Skills. The skill's helper script tells you when a newer version is available.
 
 ## Other assistants (ChatGPT, Cursor, Copilot…)
