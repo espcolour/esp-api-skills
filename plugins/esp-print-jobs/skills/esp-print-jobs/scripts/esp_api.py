@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Minimal ESP partner API client for AI assistants and scripts. Python 3.8+, standard library only.
+"""Minimal MXAPI client for AI assistants and scripts. Python 3.8+, standard library only.
 
-Sign in once with your browser (recommended): `python esp_api.py login` opens ESP API Hub; check the code matches
-and click Authorise. A key is created for this computer and saved in ~/.esp/credentials.json (ESP_CONFIG_DIR to move
+Sign in once with your browser (recommended): `python esp_api.py login` opens MXAPI; check the code matches
+and click Authorise. A key is created for this computer and saved in ~/.mxapi/credentials.json (MXAPI_CONFIG_DIR to move
 it). Nothing secret is typed, pasted or printed.
 
 Or set environment variables (they win over the saved login; use them in CI):
-  ESP_CLIENT_ID       e.g. esp_test_...  (sandbox) or esp_live_... (live)
-  ESP_CLIENT_SECRET   the key's secret, shown once in ESP API Hub
-  ESP_BASE_URL        optional, default https://mxapi.ai
+  MXAPI_CLIENT_ID     the key ID: a test key (sandbox) or a live key
+  MXAPI_CLIENT_SECRET the key's secret, shown once in MXAPI
+  MXAPI_BASE_URL      optional, default https://mxapi.ai
 
 Usage:
   python esp_api.py login                        sign in with the browser (run it again if it says it is still waiting)
@@ -25,7 +25,7 @@ Usage:
   python esp_api.py version                      print this copy's skill fingerprint
 
 The secret and access token are never printed. Exit code 0 on a 2xx answer, 1 otherwise.
-Once a day it checks whether a newer version of this skill is out and says so on stderr (ESP_SKIP_UPDATE_CHECK=1 to stop).
+Once a day it checks whether a newer version of this skill is out and says so on stderr (MXAPI_SKIP_UPDATE_CHECK=1 to stop).
 """
 import hashlib
 import json
@@ -39,9 +39,16 @@ import urllib.request
 import uuid
 import webbrowser
 
-BASE = os.environ.get("ESP_BASE_URL", "https://mxapi.ai").rstrip("/")
+def setting(name):
+    """MXAPI_<name>, or the older ESP_<name> so existing set-ups keep working."""
+    return os.environ.get("MXAPI_" + name) or os.environ.get("ESP_" + name)
+
+
+BASE = (setting("BASE_URL") or "https://mxapi.ai").rstrip("/")
+# The API's previous address; a key saved against it still works here.
+OLD_BASES = {"https://partner-api.printesp.co.uk"}
 # Says what is calling. Cloudflare in front of the API turns away Python's default "Python-urllib/3.x" (error 1010).
-USER_AGENT = f"esp-print-jobs/1 (Python {sys.version_info[0]}.{sys.version_info[1]})"
+USER_AGENT = f"mxapi-print-jobs/1 (Python {sys.version_info[0]}.{sys.version_info[1]})"
 
 
 def fail(message):
@@ -63,7 +70,7 @@ def api_path(path):
 
 
 def call(method, path, body=None, headers=None):
-    if not path.startswith("/portal/api/"):  # the sign-in endpoints live under ESP API Hub
+    if not path.startswith("/portal/api/"):  # the sign-in endpoints live under the portal
         path = api_path(path)
     request = urllib.request.Request(BASE + path, data=body, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
     try:
@@ -75,7 +82,17 @@ def call(method, path, body=None, headers=None):
         fail(f"Could not reach {BASE}: {error.reason}")
 
 
-CONFIG_DIR = os.environ.get("ESP_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".esp")
+def _config_dir():
+    chosen = setting("CONFIG_DIR")
+    if chosen:
+        return chosen
+    home = os.path.expanduser("~")
+    new, old = os.path.join(home, ".mxapi"), os.path.join(home, ".esp")
+    # Keep using a sign-in saved by an older version of this script.
+    return old if os.path.isdir(old) and not os.path.isdir(new) else new
+
+
+CONFIG_DIR = _config_dir()
 CREDENTIALS = os.path.join(CONFIG_DIR, "credentials.json")
 PENDING = os.path.join(CONFIG_DIR, "login-pending.json")
 
@@ -106,13 +123,13 @@ def remove(file_name):
 
 def credentials():
     """(client_id, secret, source): environment variables first, then the key saved by `login`."""
-    client_id, secret = os.environ.get("ESP_CLIENT_ID"), os.environ.get("ESP_CLIENT_SECRET")
+    client_id, secret = setting("CLIENT_ID"), setting("CLIENT_SECRET")
     if client_id and secret:
         return client_id, secret, "environment"
     saved = read_json(CREDENTIALS) or {}
-    if saved.get("clientId") and saved.get("clientSecret") and saved.get("baseUrl", BASE) == BASE:
+    if saved.get("clientId") and saved.get("clientSecret") and (saved.get("baseUrl", BASE) == BASE or (BASE == "https://mxapi.ai" and saved.get("baseUrl") in OLD_BASES)):
         return saved["clientId"], saved["clientSecret"], CREDENTIALS
-    fail("Not signed in. Run: python esp_api.py login   (or set ESP_CLIENT_ID and ESP_CLIENT_SECRET)")
+    fail("Not signed in. Run: python esp_api.py login   (or set MXAPI_CLIENT_ID and MXAPI_CLIENT_SECRET)")
 
 
 def login(wait_seconds=110):
@@ -127,7 +144,7 @@ def login(wait_seconds=110):
                    "url": start["verificationUrl"], "interval": start.get("interval", 3),
                    "expires": time.time() + start.get("expiresIn", 600)}
         write_private(PENDING, pending)
-        print(f"Your browser is opening ESP API Hub. Check it shows the code {pending['userCode']}, then click Authorise.")
+        print(f"Your browser is opening MXAPI. Check it shows the code {pending['userCode']}, then click Authorise.")
         print(f"If it doesn't open, go to: {pending['url']}")
         try:
             webbrowser.open(pending["url"])
@@ -152,7 +169,7 @@ def login(wait_seconds=110):
             sys.exit(0)
         if status in (403, 410):
             remove(PENDING)
-            fail("The sign-in was refused in ESP API Hub." if status == 403 else "The sign-in expired. Run login again.")
+            fail("The sign-in was refused in MXAPI." if status == 403 else "The sign-in expired. Run login again.")
         if status != 202:
             show(status, raw)
         time.sleep(pending.get("interval", 3))
@@ -165,7 +182,7 @@ def logout():
     remove(CREDENTIALS)
     remove(PENDING)
     if saved.get("clientId"):
-        print(f"Forgot key {saved['clientId']} on this computer. To disable it everywhere, revoke it on the API keys page in ESP API Hub.")
+        print(f"Forgot key {saved['clientId']} on this computer. To disable it everywhere, revoke it on the API keys page in MXAPI.")
     else:
         print("No saved key on this computer.")
 
@@ -228,7 +245,7 @@ SKILL_ZIP = BASE + "/portal/esp-print-jobs.zip"
 
 
 def skill_fingerprint(root=SKILL_DIR):
-    """SHA-256 of this skill's .md and .py files, the same way ESP API Hub publishes it (skill-download.ts)."""
+    """SHA-256 of this skill's .md and .py files, the same way the portal publishes it (skill-download.ts)."""
     digest = hashlib.sha256()
 
     def walk(folder):
@@ -249,8 +266,8 @@ def skill_fingerprint(root=SKILL_DIR):
 
 
 def check_for_update():
-    """At most once a day: tell the user (on stderr) when ESP has published a newer skill. Never fails the command."""
-    if os.environ.get("ESP_SKIP_UPDATE_CHECK"):
+    """At most once a day: tell the user (on stderr) when PrintMX has published a newer skill. Never fails the command."""
+    if setting("SKIP_UPDATE_CHECK"):
         return
     try:
         last = read_json(UPDATE_CHECK) or {}
@@ -261,7 +278,7 @@ def check_for_update():
             latest = response.read().decode("utf-8").strip()
         write_private(UPDATE_CHECK, {"checked": time.time(), "latest": latest})
         if len(latest) == 64 and latest != skill_fingerprint():
-            print("A newer version of the ESP print-jobs skill is available.\n"
+            print("A newer version of the MXAPI print-jobs skill is available.\n"
                   "  Claude Code plugin: run /plugin marketplace update espcolour (or restart Claude Code).\n"
                   f"  Claude app: download {SKILL_ZIP} and upload it under Settings > Capabilities > Skills.\n"
                   "  Other assistants: get the latest SKILL.md from https://github.com/espcolour/esp-api-skills",
