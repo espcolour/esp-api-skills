@@ -183,7 +183,7 @@ addresses aren't needed for a price. With the helper: `python scripts/esp_api.py
 | `productSpecs.orientation` | `"Portrait"` or `"Landscape"`. |
 | `productSpecs.spineWidthMm` | Spine width in mm, if you know it. Otherwise ESP works it out from the inside pages and the inside paper's thickness (`catalog.papers[].microns`): (pages ÷ 2) × thickness, plus 0.5 mm for perfect bound / PUR or 5.5 mm for case bound. |
 | `processing.bindingType` | E.g. `"Saddle Stitched"`, `"Perfect Bound"`, `"Wiro"`, `"Case Bound"`. |
-| `processing.foldingType` | For folded leaflets, e.g. `"Half Fold"`, `"Roll Fold"`, `"Z Fold"`. |
+| `processing.foldingType` | For folded leaflets: `"Half Fold"`, `"Roll Fold"`, `"Z Fold"`, `"Gate Fold"`, `"Double Parallel Fold"` or `"Cross Fold"`. Quotes need one of these. |
 | `processing.creasing` | `true` / `false`. |
 | `processing.edge` | Corners or edge treatment, e.g. `"Round Corners"`. |
 | `processing.preDrilledHoles`, `processing.eyelets` | E.g. `"2 holes"`. |
