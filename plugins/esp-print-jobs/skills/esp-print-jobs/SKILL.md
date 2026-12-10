@@ -1,42 +1,85 @@
 ---
 name: esp-print-jobs
-description: Send print jobs to ESPColour through the ESP partner API and follow them to despatch. Use when building, testing or debugging an integration that submits orders to ESP (mxapi.ai, formerly partner-api.printesp.co.uk), writes order JSON for flyers, leaflets, booklets, books, business cards or other print products, uploads artwork, checks job status or tracking, or handles ESP webhooks.
+description: Price and send print jobs to PrintMX through MXAPI (mxapi.ai) and follow them to despatch. Use when building, testing or debugging an integration that prices or submits print orders through MXAPI, asks what a print job would cost, writes order JSON for flyers, leaflets, booklets, books, business cards or other print products, uploads artwork, checks job status or tracking, or handles MXAPI webhooks.
 ---
 
-# ESPColour partner API: print jobs
+# MXAPI: pricing and sending print jobs
 
-ESPColour prints and despatches your orders. You send an order as JSON; ESP validates it, creates it in
-production, fetches and processes the artwork, prints it and ships it. You follow it by polling or webhooks.
+PrintMX prints and despatches your orders through MXAPI. You send an order as JSON; MXAPI prices it, PrintMX
+validates it, creates it in production, fetches and processes the artwork, prints it and ships it. You follow it
+by polling or webhooks. You can also just ask for a price first: a **price request** is priced and kept in MXAPI,
+and never goes to production.
 
-- **Base URL:** `https://mxapi.ai`
-- **Live reference:** `https://mxapi.ai/docs` (OpenAPI at `/openapi.json`). If anything here
+- **Base URL:** `https://mxapi.ai`. Every endpoint below is shown in full.
+- **Live reference:** `https://mxapi.ai/docs` (OpenAPI at `https://mxapi.ai/openapi.json`). If anything here
   disagrees with the live OpenAPI document, the OpenAPI document wins.
-- **Portal:** `https://mxapi.ai/portal`, where you create API keys, add colleagues, set up
-  webhooks and see your jobs.
+- **Portal:** `https://mxapi.ai/portal`, where you create API keys, add colleagues, set up webhooks and see your
+  jobs.
 - **Helper script:** `scripts/esp_api.py` in this skill (Python 3.8+, standard library only).
+
+## Endpoints
+
+| Method and URL | Purpose |
+|---|---|
+| `POST https://mxapi.ai/api/external/auth/token` | Get an access token (form: `grant_type=client_credentials`, `client_id`, `client_secret`). |
+| `GET https://mxapi.ai/api/external/whoami` | Check the token: which key and account it belongs to. |
+| `GET https://mxapi.ai/api/external/v1/catalog` | Your products, SKUs, papers, component types and shipping aliases. |
+| `POST https://mxapi.ai/api/external/v1/files` | Upload a small artwork PDF (multipart field `file`). |
+| `POST https://mxapi.ai/api/external/v1/files/upload-grant` | Get a one-time upload link for a large PDF. |
+| `GET https://mxapi.ai/api/external/v1/files/{fileId}` | An uploaded file's state. |
+| `POST https://mxapi.ai/api/external/v1/jobs` with `"type": "PriceRequest"` | Price an order. Kept 7 days; never sent to production. |
+| `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}` | Read a price request again (yours, last 7 days). |
+| `POST https://mxapi.ai/api/external/v1/jobs` with `"type": "Order"` | Send an order to production (sandbox keys: held, never printed). |
+| `POST https://mxapi.ai/api/external/v1/jobs?validateOnly=true` | Check an Order; creates nothing. |
+| `GET https://mxapi.ai/api/external/v1/jobs?phase=&limit=&cursor=&channel=` | List your jobs, newest first. |
+| `GET https://mxapi.ai/api/external/v1/jobs/{orderReference}` | A job in full: phase, production, tracking, files, timeline. |
+| `PUT https://mxapi.ai/api/external/v1/jobs/{orderReference}` | Replace an Order with a changed version, until production starts. |
+| `POST https://mxapi.ai/api/external/v1/jobs/{orderReference}/cancel` | Cancel an Order, until production starts. Irreversible. |
+| `GET https://mxapi.ai/api/external/v1/jobs/{orderReference}/files/{printJobId}` | Download one component's artwork PDF. |
+| `GET https://mxapi.ai/api/external/v1/webhooks` | List your webhooks. |
+| `POST https://mxapi.ai/api/external/v1/webhooks` | Add a webhook (`{ "url": "https://…" }`); returns its secret once. |
+| `PATCH https://mxapi.ai/api/external/v1/webhooks/{id}` | Change a webhook's URL or enabled flag. |
+| `DELETE https://mxapi.ai/api/external/v1/webhooks/{id}` | Delete a webhook. |
+| `POST https://mxapi.ai/api/external/v1/webhooks/{id}/rotate-secret` | Issue a new signing secret. |
+| `POST https://mxapi.ai/api/external/v1/webhooks/{id}/test` | Send a signed `ping` now. |
+| `GET https://mxapi.ai/api/external/v1/webhooks/{id}/deliveries` | Recent delivery attempts. |
+
+`POST https://mxapi.ai/api/external/v1/quotes` is the older name for a price request. It still works, but use
+`"type": "PriceRequest"` on `/jobs` instead.
 
 ## Rules for the assistant
 
 1. **Secrets:**
    - Never ask the user to paste a client secret or token into the chat.
    - Never print, log, commit or echo secrets or tokens.
-   - Let the helper script find credentials: the key saved by `login`, or `ESP_CLIENT_ID` / `ESP_CLIENT_SECRET`.
+   - Let the helper script find credentials: the key saved by `login`, or `MXAPI_CLIENT_ID` / `MXAPI_CLIENT_SECRET`.
 2. **Sign-in:** if `whoami` says "Not signed in", run `python scripts/esp_api.py login` and ask the user to click
    **Authorise** in the browser. Don't ask them to set environment variables unless they want to.
-3. **Sandbox first:**
-   - Default to a sandbox key (`esp_test_…`) and `validate` (`?validateOnly=true`) while building.
+3. **"What would it cost?"** Send a **PriceRequest** (`price order.json`). Show the user each job's price, the
+   total, the service level and the `priceRequestId`, and say prices are print only, excluding VAT and delivery.
+   A price request is never printed or charged, so it is safe with any key.
+4. **Ordering:**
+   - Every body you send to `POST https://mxapi.ai/api/external/v1/jobs` has `"type"`: `"PriceRequest"` or
+     `"Order"`. The helper script sets it.
+   - To order something already priced, send an Order with `"priceRequestId"` from that price request.
+   - To order without a prior price, just send the Order: MXAPI prices it on arrival. Report the generated
+     `priceRequest.priceRequestId` and the price charged.
+   - **Never set `jobPricing.productionPrice`.** MXAPI sets it, and any value you send is replaced.
+5. **Sandbox first:**
+   - Default to a sandbox key (`esp_test_…`) and `validate` (`?validateOnly=true`) while building. A sandbox
+     Order is created and held: it is never printed.
    - Submit with a live key (`esp_live_…`) only when the user explicitly asks: live orders are printed, shipped
      and charged.
-4. **Names come from the catalog:** take product, paper and shipping names from the catalog. Never invent them;
+6. **Names come from the catalog:** take product, paper and shipping names from the catalog. Never invent them;
    ask the user if nothing in the catalog fits.
-5. **References:** give each new order a fresh, unique `orderReference`, such as a `TEST-` prefix for tests.
+7. **References:** give each new order a fresh, unique `orderReference`, such as a `TEST-` prefix for tests.
    - Resubmitting the same reference with the same content is a safe replay.
    - Different content under the same reference is refused.
-6. **Unclear specifications:** ask the user rather than guess (size, paper, colours, pages, finish). A plausible
+8. **Unclear specifications:** ask the user rather than guess (size, paper, colours, pages, finish). A plausible
    order that's wrong still gets printed.
-7. **Updates:** if the helper script says a newer version of this skill is available, tell the user once, with
-   the update steps it printed, and carry on. ESP changes the API's rules from time to time, and an old copy can
-   give wrong advice.
+9. **Updates:** if the helper script says a newer version of this skill is available, tell the user once, with
+   the update steps it printed, and carry on. PrintMX changes the API's rules from time to time, and an old copy
+   can give wrong advice.
 
 ## Authentication and setup
 
@@ -44,53 +87,55 @@ A skill is only instructions; the calls are made by whatever runs code for the a
 agent, or your own integration). Credentials stay in that environment, never in the conversation.
 
 1. **Sign in with the browser (easiest).** Run `python scripts/esp_api.py login`.
-   - It opens ESP API Hub in the browser and prints a code such as `BCDF-GHJK`. The user checks the code
+   - It opens the MXAPI portal in the browser and prints a code such as `BCDF-GHJK`. The user checks the code
      matches, picks sandbox or live, and clicks **Authorise**.
-   - A new API key for this computer (labelled `CLI: <computer name>`) is saved in `~/.esp/credentials.json`.
-     Every later command uses it, with no restart and nothing to paste.
+   - A new API key for this computer (labelled `CLI: <computer name>`) is saved in `~/.mxapi/credentials.json`
+     (`MXAPI_CONFIG_DIR` moves it). Every later command uses it, with no restart and nothing to paste.
    - If `login` prints "Not authorised yet", the user hasn't clicked Authorise yet: tell them to, then run
      `login` again. It carries on with the same code for 10 minutes.
    - As the assistant: run `login` yourself, tell the user to authorise it in the browser, and never ask for the
-     secret. `python scripts/esp_api.py logout` forgets the saved key; revoke it in ESP API Hub to disable it.
-2. **Or use environment variables** (CI, servers, or to override the saved login). Create a key in ESP API Hub
-   under **API keys**: you get a client id (`esp_test_…` for sandbox, `esp_live_…` once ESP has made your account
-   live) and a secret that is shown once. Set them where the code runs, never in the chat. In PowerShell:
+     secret. `python scripts/esp_api.py logout` forgets the saved key; revoke it in the portal to disable it.
+2. **Or use environment variables** (CI, servers, or to override the saved login). Create a key in the portal
+   under **API keys**: you get a client id (`esp_test_…` for sandbox, `esp_live_…` once PrintMX has made your
+   account live) and a secret that is shown once. Set them where the code runs, never in the chat. In PowerShell:
 
    ```powershell
-   $env:ESP_CLIENT_ID = "esp_test_..."
-   $env:ESP_CLIENT_SECRET = Read-Host "ESP secret"
+   $env:MXAPI_CLIENT_ID = "esp_test_..."
+   $env:MXAPI_CLIENT_SECRET = Read-Host "MXAPI secret"
    ```
 
    Or in bash:
 
    ```bash
-   export ESP_CLIENT_ID=esp_test_...
-   read -rs ESP_CLIENT_SECRET && export ESP_CLIENT_SECRET
+   export MXAPI_CLIENT_ID=esp_test_...
+   read -rs MXAPI_CLIENT_SECRET && export MXAPI_CLIENT_SECRET
    ```
 
    Environment variables win over the saved login. A coding agent only sees variables set before it started.
+   Optional: `MXAPI_BASE_URL` (default `https://mxapi.ai`), `MXAPI_SKIP_UPDATE_CHECK=1`.
 3. **Check it works:** `python scripts/esp_api.py whoami` (it says where the credentials came from).
 4. **Tokens.** The API uses OAuth2 client credentials.
-   - `POST /api/external/auth/token` with the form fields `grant_type=client_credentials`, `client_id` and
-     `client_secret`. It returns `{ "access_token", "token_type": "Bearer", "expires_in": 900 }`.
+   - `POST https://mxapi.ai/api/external/auth/token` with `Content-Type: application/x-www-form-urlencoded` and the
+     form fields `grant_type=client_credentials`, `client_id` and `client_secret`. It returns
+     `{ "access_token", "token_type": "Bearer", "expires_in": 900 }`.
    - Send the token as `Authorization: Bearer <access_token>`. It lasts 15 minutes; get a new one when it expires.
    - The helper script fetches a token on every call, from the saved login or the environment variables.
-   - Your ESP customer is taken from the key; no call takes a customer parameter.
-5. **Revoking a key.** Revoke a key in ESP API Hub when it is no longer needed or may have leaked. It stops working
+   - Your PrintMX customer account is taken from the key; no call takes a customer parameter.
+5. **Revoking a key.** Revoke a key in the portal when it is no longer needed or may have leaked. It stops working
    at once; any tokens already issued expire within 15 minutes.
 
 **Where it works:**
 - Coding agents and terminals that run on your machine or CI (for example Claude Code, Cursor or Codex) read the
   environment variables directly.
-- Chat apps whose code runs in a hosted sandbox may not be able to reach `mxapi.ai` or hold
-  secrets safely. Use them to write and check order JSON, and send it from your own machine or system.
+- Chat apps whose code runs in a hosted sandbox may not be able to reach `mxapi.ai` or hold secrets safely. Use
+  them to write and check order JSON, and send it from your own machine or system.
 
 ## 1. Read the catalog first
 
-`GET /api/external/v1/catalog` (`python scripts/esp_api.py get /api/external/v1/catalog`) returns:
+`GET https://mxapi.ai/api/external/v1/catalog` (`python scripts/esp_api.py get /api/external/v1/catalog`) returns:
 
-- `products`: valid `productName` values, which are ESP product groups. Matching ignores case and spaces.
-- `yourProducts`: SKUs ESP has set up for you (`skuCode`), and the ESP product each becomes. A SKU only chooses
+- `products`: valid `productName` values, which are PrintMX product groups. Matching ignores case and spaces.
+- `yourProducts`: SKUs PrintMX has set up for you (`skuCode`), and the product each becomes. A SKU only chooses
   the product; still send the specifications.
 - `components`: `Text`, `Cover`. A single-part item is one `Text`; only books and booklets add a `Cover`.
 - `papers`: paper names, with type, gsm and thickness in microns (`microns`, when known), for `productSpecs.paper`.
@@ -98,44 +143,125 @@ agent, or your own integration). Credentials stay in that environment, never in 
 
 ## 2. Artwork
 
-Each component needs one print-ready PDF in `artworkUrl`. It can take either of these forms:
+Not needed for a price request. For an Order, each component needs one print-ready PDF in `artworkUrl`, in
+either of these forms:
 
-- **A public https URL** that ESP can fetch with a plain GET. No credentials in the URL, no redirects, and the
+- **A public https URL** that PrintMX can fetch with a plain GET. No credentials in the URL, no redirects, and the
   host must be public.
 - **An uploaded file:** `esp-file://{fileId}`. Upload the file first:
   - **Helper script:** `python scripts/esp_api.py upload artwork.pdf` prints the `artworkUrl` to use.
-  - **Small files:** `POST /api/external/v1/files` (multipart, field `file`) returns `{ "fileId": ... }`.
+  - **Small files:** `POST https://mxapi.ai/api/external/v1/files` (multipart, field `file`) returns
+    `{ "fileId": ... }`.
   - **Large files:**
-    1. `POST /api/external/v1/files/upload-grant` with `{ "fileName": "a.pdf", "sizeBytes": 123 }`. It returns
-       `fileId` and `uploadUrl`.
+    1. `POST https://mxapi.ai/api/external/v1/files/upload-grant` with `{ "fileName": "a.pdf", "sizeBytes": 123 }`.
+       It returns `fileId` and `uploadUrl`.
     2. Send the raw bytes with no auth header: `curl -T a.pdf "<uploadUrl>"`.
 
 A flyer, poster or business card has one PDF, on its `Text` component. A book has two PDFs: the inside pages on
 the `Text` component, and the cover spread on the `Cover` component.
 
-## 3. The order
+## 3. Price requests and orders
 
-`POST /api/external/v1/jobs` with `Content-Type: application/json` and the body `{ "order": { … } }`.
-Use the helper script to call it:
-- `validate order.json` checks the order and creates nothing.
-- `submit order.json` creates the order.
+Both go to `POST https://mxapi.ai/api/external/v1/jobs` with `Content-Type: application/json`, and the body says
+which it is:
+
+```json
+{ "type": "PriceRequest", "order": { … } }
+{ "type": "Order",        "order": { … } }
+```
+
+A body without `type` is treated as an Order (for older integrations); always send it. Any other `type` is
+`400 invalid_type`.
+
+### Price request: "what would it cost?"
+
+`python scripts/esp_api.py price order.json` sends the file as a PriceRequest (`quote` does the same). Use the
+same order JSON as an Order; artwork and delivery addresses aren't needed.
+
+- **Never goes to production**, with a sandbox key or a live key. Nothing is printed or charged.
+- Answer `200`: `type: "PriceRequest"`, `priceRequestId` (e.g. `PR-1A2B3C4D`; `quoteId` is the same value and is
+  deprecated), `serviceLevel`, `totalExVat`, `quotedAt`, `validUntil`, `notes`, and `jobs[]`:
+  - `status: "priced"` with `priceExVat` at the order's `serviceLevel`, and `services` with the `saver`,
+    `standard` and `express` price, working days and dispatch date where available;
+  - or `status: "price_on_request"` with `code` and `message`: it can't be priced automatically.
+  - `totalExVat` is the sum, or `null` if any job is `price_on_request`.
+- Prices are trade prices for **print only**: VAT and delivery are not included (`deliveryIncluded: false`).
+- Kept in MXAPI for **7 days**. Read it again with `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}`
+  (`python scripts/esp_api.py price-request PR-1A2B3C4D`); `expired` says whether it has run out.
+- Up to 20 jobs per request and 120 price requests per key per hour (`429`). `503`: pricing is unavailable for
+  now; retry shortly.
+
+Show the user the prices and the `priceRequestId`, and order only on their go-ahead.
+
+### Order at the price of a price request
+
+Send the Order with the id in the order:
+
+```json
+{ "type": "Order", "order": { "orderReference": "TEST-1001", "priceRequestId": "PR-1A2B3C4D", "serviceLevel": "Standard", "jobs": [ … ] } }
+```
+
+- Each job is charged the price from that request at the order's `serviceLevel` (`Saver`, `Standard` or
+  `Express`).
+- Keep the jobs as priced: quantity, size, paper, colours, finish, binding, pages and fold. Otherwise the Order is
+  refused with `422 price_request_mismatch` (`details` name the job) and nothing is created: send a new
+  PriceRequest.
+- `422 price_request_not_found`: unknown id, or another account's. `422 price_request_expired`: older than 7 days.
+- A job that came back `price_on_request` can't be ordered by `priceRequestId`; send the Order without it (below).
+
+### Order without a price request
+
+Just send the Order. MXAPI prices it on arrival, charges those prices and stores them as a new price request. The
+answer has:
+
+```json
+"priceRequest": { "priceRequestId": "PR-9F8E7D6C", "generated": true }
+```
+
+plus the response header `MXAPI-Price-Request-Id`. Report that id to the user, and the price charged
+(`GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}` shows it). If `unpricedJobs` is present,
+those jobs (by index) couldn't be priced automatically: PrintMX prices them afterwards. If there is no
+`priceRequest` at all, pricing was unavailable and PrintMX prices the order afterwards.
+
+An Order that names a `priceRequestId` gets `"priceRequest": { "priceRequestId": "PR-…", "generated": false }`.
+
+### Sandbox and live
+
+| | Price request | Order |
+|---|---|---|
+| Sandbox key (`esp_test_…`) | Priced, kept 7 days, never in production | Created and **held**: never printed (`on_hold`, `intake.sandbox: true`) |
+| Live key (`esp_live_…`) | Priced, kept 7 days, never in production | **Printed, shipped and charged** |
+
+`?validateOnly=true` (`validate order.json`) checks an Order and creates nothing, with either key.
+
+### Helper commands
+
+- `price order.json`: PriceRequest. `price-request PR-…`: read one again.
+- `validate order.json`: Order with `?validateOnly=true`.
+- `submit order.json`: Order. `update REF order.json`: `PUT https://mxapi.ai/api/external/v1/jobs/{REF}`.
+
+`order.json` is `{ "order": { … } }`; the script adds `"type"` (`price` always sends `PriceRequest`; the others
+send `Order` unless the file says otherwise).
+
+### The order JSON
 
 An order has one or more **jobs**. A job is one product line. It has one or more **components** (`Text` and,
 for books and booklets, `Cover`), each with its own artwork and specifications, and one or more **deliveries**.
 
-### Order fields
+#### Order fields
 
 | Field | Required | Notes |
 |---|---|---|
-| `orderReference` | yes | 1–80 characters: letters, digits, `.`, `_` or `-`, starting with a letter or digit. Your key for this order; ESP stores it in upper case. |
-| `customerCode` | yes | Your ESP customer code, as given to you by ESP. |
+| `orderReference` | yes (Order) | 1–80 characters: letters, digits, `.`, `_` or `-`, starting with a letter or digit. Your key for this order; stored in upper case. |
+| `customerCode` | yes | Your customer code, as given to you by PrintMX. |
 | `currency` | yes | `GBP`. |
+| `priceRequestId` | no | A `PR-…` id from a price request in the last 7 days. See above. |
 | `requiredDate` | no | `YYYY-MM-DD`: the despatch date you need. |
-| `serviceLevel` | no | `Standard` (default) or `Express`. |
-| `description` | no | Up to 500 characters; a note for ESP. |
-| `jobs` | yes | 1–200 jobs. |
+| `serviceLevel` | no | `Saver`, `Standard` (default) or `Express`. Picks the price charged. |
+| `description` | no | Up to 500 characters; a note for PrintMX. |
+| `jobs` | yes | 1–200 jobs (up to 20 in a price request). |
 
-### Job fields
+#### Job fields
 
 | Field | Required | Notes |
 |---|---|---|
@@ -143,51 +269,26 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `productName` or `skuCode` | yes | `productName` from `catalog.products`, or one of your SKUs from `catalog.yourProducts`. |
 | `quantity` | yes | Number of copies, at least 1. |
 | `title`, `author` | no | For books. |
-| `productionDays` | no | Working days. ESP works it out if you leave it out. |
-| `jobPricing` | no | The price agreed with ESP: `{ "productionPrice": 45.00, "deliveryPrice": 6.50 }`, in the order `currency`, excluding VAT. See "Prices" below. |
+| `productionDays` | no | Working days. PrintMX works it out if you leave it out. |
+| `jobPricing` | no | Leave out `productionPrice`: MXAPI sets it. Only `deliveryPrice`, if you agreed a delivery charge with PrintMX (order `currency`, excluding VAT). |
 | `components` | yes | `Text`, plus `Cover` for a book or booklet; each type at most once. See below. |
-| `deliveries` | yes | At least one. See below. |
+| `deliveries` | yes (Order) | At least one. See below. |
 
-### Prices
-
-- Put the price you agreed with ESP for each job in `jobPricing`:
-  - `productionPrice`: the print price for the whole quantity, excluding delivery.
-  - `deliveryPrice`: optional, the agreed delivery charge.
-- Amounts are in the order's `currency` (normally `GBP`) and exclude VAT.
-- Never invent a price. Get one with `quote` (below) and send its `quoteId`, or ask the user for the price they agreed with ESP.
-
-### Getting a price first
-
-`POST /api/external/v1/quotes` takes the same `{ "order": { … } }` body and creates nothing. Artwork and
-addresses aren't needed for a price. With the helper: `python scripts/esp_api.py quote order.json`.
-
-- Each job comes back `priced` with `priceExVat` (at the order's `serviceLevel`) and `services` (the price,
-  working days and dispatch date for each service level), or `price_on_request` with a reason.
-- `totalExVat` is the sum, or `null` if any job is `price_on_request`.
-- Prices are trade prices for **print only**: VAT and delivery are not included (`deliveryIncluded: false`).
-- To order at the quoted prices, show the user the prices and, on their go-ahead, add the quote's
-  `quoteId` to the order (`"order": { "quoteId": "Q-…", … }`) and submit within 7 days. ESP then sets each
-  job's `jobPricing.productionPrice` from the quote; don't set it yourself.
-- Keep the jobs as quoted. A job whose quantity, size, paper, colours, finish, binding, pages or fold has
-  changed is refused with `422 quote_mismatch` (the `details` name the job): get a new quote. An unknown or
-  expired quote is `quote_not_found` / `quote_expired`.
-- A `503` means pricing is unavailable for now: retry later, or ask the user for the agreed price.
-
-### Component fields
+#### Component fields
 
 | Field | Notes |
 |---|---|
-| `type` | `"Text"` or `"Cover"`. A single-part item (flyer, leaflet, poster, business card) is one `Text`, never a `Cover`: ESP turns a lone `Cover` into `Text`. A book or booklet is `Text` (inside pages) plus `Cover`. |
-| `artworkUrl` | Required. See [Artwork](#2-artwork). |
-| `productSpecs.size` | **Finished trimmed size, as `"width x height mm"`**, e.g. `"148 x 210 mm"` for A5 portrait. Names such as `"A5"` are not understood: ESP treats them as A4. |
-| `productSpecs.paper` | A name from `catalog.papers`. Include the weight, e.g. `350gsm`. Names ESP doesn't recognise come back as warnings. |
+| `type` | `"Text"` or `"Cover"`. A single-part item (flyer, leaflet, poster, business card) is one `Text`, never a `Cover`: a lone `Cover` is turned into `Text`. A book or booklet is `Text` (inside pages) plus `Cover`. |
+| `artworkUrl` | Required on an Order. See [Artwork](#2-artwork). |
+| `productSpecs.size` | **Finished trimmed size, as `"width x height mm"`**, e.g. `"148 x 210 mm"` for A5 portrait. Names such as `"A5"` are not understood by production: they are treated as A4. |
+| `productSpecs.paper` | A name from `catalog.papers`. Include the weight, e.g. `350gsm`. Names PrintMX doesn't recognise come back as warnings. |
 | `productSpecs.color` | Inks per side, `"front/back"`: `"4/4"` (colour both sides), `"4/0"` (colour one side), `"4/1"`, `"1/1"`, `"1/0"`. Defaults to `"4/4"`. |
 | `productSpecs.lamination` | Finish, e.g. `"Matt"`, `"Gloss"`, `"Soft Touch"`, or `"None"`. On a book, usually the Cover only; on a flat item, on its Text. |
-| `productSpecs.pages` | Page count. For books, the `Text` component has the inside page count. The `Cover` follows its colour: `2` pages when only the outside is printed (`4/0`), `4` when the inside is printed too (`4/4`). ESP sets the cover count from the colour, so never copy the inside page count onto it. Not needed for flat items. |
+| `productSpecs.pages` | Page count. For books, the `Text` component has the inside page count. The `Cover` follows its colour: `2` pages when only the outside is printed (`4/0`), `4` when the inside is printed too (`4/4`). PrintMX sets the cover count from the colour, so never copy the inside page count onto it. Not needed for flat items. |
 | `productSpecs.orientation` | `"Portrait"` or `"Landscape"`. |
-| `productSpecs.spineWidthMm` | Spine width in mm, if you know it. Otherwise ESP works it out from the inside pages and the inside paper's thickness (`catalog.papers[].microns`): (pages ÷ 2) × thickness, plus 0.5 mm for perfect bound / PUR or 5.5 mm for case bound. |
+| `productSpecs.spineWidthMm` | Spine width in mm, if you know it. Otherwise PrintMX works it out from the inside pages and the inside paper's thickness (`catalog.papers[].microns`): (pages ÷ 2) × thickness, plus 0.5 mm for perfect bound / PUR or 5.5 mm for case bound. |
 | `processing.bindingType` | E.g. `"Saddle Stitched"`, `"Perfect Bound"`, `"Wiro"`, `"Case Bound"`. |
-| `processing.foldingType` | For folded leaflets: `"Half Fold"`, `"Roll Fold"`, `"Z Fold"`, `"Gate Fold"`, `"Double Parallel Fold"` or `"Cross Fold"`. Quotes need one of these. |
+| `processing.foldingType` | For folded leaflets: `"Half Fold"`, `"Roll Fold"`, `"Z Fold"`, `"Gate Fold"`, `"Double Parallel Fold"` or `"Cross Fold"`. Pricing needs one of these. |
 | `processing.creasing` | `true` / `false`. |
 | `processing.edge` | Corners or edge treatment, e.g. `"Round Corners"`. |
 | `processing.preDrilledHoles`, `processing.eyelets` | E.g. `"2 holes"`. |
@@ -195,13 +296,14 @@ addresses aren't needed for a price. With the helper: `python scripts/esp_api.py
 | `processing.packagingType`, `processing.envelopes` | E.g. shrink-wrapping in bundles, matching envelopes. |
 | `processing.fsc` | `true` for FSC-certified paper. |
 
-How ESP uses these fields:
+How these fields are used:
 
-- **Read automatically:** `size`, the paper's type and gsm, `color` and `pages`.
-- **Read by ESP staff:** everything else is stored on the job as written. Be explicit and use plain English.
-- If a product needs something the fields don't cover, put it in the order or job `description` and tell ESP.
+- **Read automatically:** `size`, the paper's type and gsm, `color` and `pages` (and the fold and finish, for
+  pricing).
+- **Read by PrintMX staff:** everything else is stored on the job as written. Be explicit and use plain English.
+- If a product needs something the fields don't cover, put it in the order or job `description` and tell PrintMX.
 
-### Delivery fields
+#### Delivery fields
 
 | Field | Required | Notes |
 |---|---|---|
@@ -210,14 +312,13 @@ How ESP uses these fields:
 | `country` | yes | ISO 3166-1 alpha-2, e.g. `GB`. |
 | `email`, `phone` | no | Recommended: the carrier uses them. |
 | `quantity` | with 2+ deliveries | Copies to this address. All delivery quantities must add up to the job quantity. |
-| `deliveryCanonicalUri` | no | One of your `catalog.shipping` aliases. Leave it out for ESP's default service. |
+| `deliveryCanonicalUri` | no | One of your `catalog.shipping` aliases. Leave it out for PrintMX's default service. |
 
 ## 4. Examples by product
 
 Business cards and flyers, single- or double-sided, are **`Small Format`**. The other product names below are
-examples; always use the exact names from your `catalog.products`. Put your
-real artwork URLs, paper names and addresses in place of the placeholders. Each example is one entry of
-`order.jobs`.
+examples; always use the exact names from your `catalog.products`. Put your real artwork URLs, paper names and
+addresses in place of the placeholders. Each example is one entry of `order.jobs`.
 
 Every example uses the same address, written as `DELIVERY` below:
 
@@ -328,87 +429,107 @@ With more than one delivery, give each a `quantity`, and the quantities must add
 ]
 ```
 
-### A complete order
+### A complete price request, then the order
 
 ```json
 {
+  "type": "PriceRequest",
   "order": {
-    "orderReference": "TEST-1001",
-    "customerCode": "<your ESP customer code>",
+    "customerCode": "<your customer code>",
     "currency": "GBP",
-    "requiredDate": "2026-12-20",
-    "jobs": [
-      {
-        "...": "one or more jobs as above",
-        "jobPricing": { "productionPrice": 45.00 }
-      }
-    ]
+    "serviceLevel": "Standard",
+    "jobs": [ { "...": "one or more jobs as above; artwork and deliveries optional" } ]
   }
 }
 ```
+
+```json
+{
+  "type": "Order",
+  "order": {
+    "orderReference": "TEST-1001",
+    "priceRequestId": "PR-1A2B3C4D",
+    "customerCode": "<your customer code>",
+    "currency": "GBP",
+    "serviceLevel": "Standard",
+    "requiredDate": "2026-12-20",
+    "jobs": [ { "...": "the same jobs as priced, with artwork and deliveries" } ]
+  }
+}
+```
+
+Leave out `priceRequestId` to have the Order priced when it arrives. Never add `jobPricing.productionPrice`.
 
 ## 5. Responses
 
 | Status | Meaning |
 |---|---|
-| `202` | Accepted: phase `received`, with a `receiptId`. ESP creates the order in the background. |
-| `202` with phase `queued` | ESP was briefly unreachable, so the order was queued. It is replayed automatically; don't resend it. |
+| `200` with `type: "PriceRequest"` | The prices. Nothing was sent to production. |
+| `202` | Order accepted: phase `received`, with a `receiptId`, and `priceRequest`. PrintMX creates the order in the background. |
+| `202` with phase `queued` | PrintMX was briefly unreachable, so the order was queued. It is replayed automatically; don't resend it. |
 | `200` with `replayed: true` | Same reference and same content as before. Nothing new was created. |
 | `200` with phase `validated` | Returned for `validateOnly=true`: the order is valid. Nothing was written. |
+| `400 invalid_type` | `type` isn't `"Order"` or `"PriceRequest"`, or a PriceRequest was sent with `PUT`. |
 | `400 invalid_request` / `invalid_json` / `body_required` | The body's format is wrong. `details[]` lists every problem with its path, e.g. `order.jobs[0].quantity`. |
 | `400 invalid_order` | A business rule failed (product, artwork, delivery…). Read `details[]`. |
 | `409 order_reference_in_use` | The reference was used before for different content, or by another channel. Use a new reference. |
 | `415 unsupported_media_type` | The request wasn't JSON. Send `Content-Type: application/json`. |
+| `422 price_request_mismatch` / `price_request_not_found` / `price_request_expired` | The Order's `priceRequestId` can't be used. Nothing was created. |
+| `429 rate_limited` | More than 120 price requests this hour. |
+| `503` | Pricing unavailable (PriceRequest), or a `validateOnly` call while PrintMX is unreachable: retry shortly. |
 | `401` / `403` | The token is missing or has expired, or the key lacks the scope needed. |
 
 Errors always use the envelope `{ "code", "message", "details": [ { "field", "message" } ], "warnings"? }`.
 
 **Warnings are not errors.** They flag:
 - unknown fields, with a "Did you mean …?" suggestion;
-- names ESP doesn't recognise, such as paper names.
+- names PrintMX doesn't recognise, such as paper names.
 
 Fix them before going live: an unknown field is ignored, and an unknown paper is matched by hand.
 
 ## 6. Follow the order
 
-`GET /api/external/v1/jobs/{orderReference}` returns:
-- `phase` and ESP `status`;
+`GET https://mxapi.ai/api/external/v1/jobs/{orderReference}` returns:
+- `phase` and PrintMX `status`;
 - intake details: if `intake.error` is set, read it, fix the order and resubmit;
 - production progress for each component;
 - `deliveries[]` with `carrier`, `trackingNumber` and `trackingUrl`;
 - `files[]`, with artwork download links;
 - `timeline`.
 
-`GET /api/external/v1/jobs?phase=&limit=&cursor=` lists your jobs, newest first.
+`GET https://mxapi.ai/api/external/v1/jobs?phase=&limit=&cursor=` lists your jobs, newest first.
 
 **Phases to know:**
-- `needs_attention`: ESP could not create the order, for example because the artwork could not be fetched or was
-  not a PDF. The reference is free again, so fix the problem and resubmit.
+- `needs_attention`: PrintMX could not create the order, for example because the artwork could not be fetched or
+  was not a PDF. The reference is free again, so fix the problem and resubmit.
 - `on_hold` with `intake.sandbox: true`: a sandbox order. It is never produced.
 
 **Changing or cancelling:** possible until production starts. `GET` the job first: its `allowedActions` include
 `"update"` and `"cancel"` while it can still be changed.
-- **Update:** `PUT /api/external/v1/jobs/{orderReference}` with the whole order again, changed, and the same
-  `orderReference`. `202 update_accepted`: ESP applies it in the background, then `GET` the job: if
-  `intake.status` is `Failed`, the update was refused (`intake.error` says why) and the order is unchanged.
-  `200 unchanged`: it was already the current version.
-- **Cancel:** `POST /api/external/v1/jobs/{orderReference}/cancel`. Irreversible: confirm with the user first.
-- **Refusals:** `409 not_updatable` / `not_cancellable` once production has started (contact ESP support);
+- **Update:** `PUT https://mxapi.ai/api/external/v1/jobs/{orderReference}` with `{ "type": "Order", "order": { … } }`:
+  the whole order again, changed, with the same `orderReference`. It is priced like a new Order (with
+  `priceRequestId`, or on arrival). `202 update_accepted`: PrintMX applies it in the background, then `GET` the
+  job: if `intake.status` is `Failed`, the update was refused (`intake.error` says why) and the order is
+  unchanged. `200 unchanged`: it was already the current version.
+- **Cancel:** `POST https://mxapi.ai/api/external/v1/jobs/{orderReference}/cancel`. Irreversible: confirm with the
+  user first.
+- **Refusals:** `409 not_updatable` / `not_cancellable` once production has started (contact PrintMX support);
   `409 order_busy` while the previous version is still being processed (wait a minute); `409 wrong_environment`:
   sandbox keys change sandbox orders only, live keys live orders only.
 - Never change a live order unless the user explicitly asks for that order to be changed.
 
 ## 7. Webhooks (optional)
 
-Set up a webhook in ESP API Hub, or with `POST /api/external/v1/webhooks { "url": "https://…" }`. The `secret` is
-returned once; store it like the API secret.
+Set up a webhook in the portal, or with `POST https://mxapi.ai/api/external/v1/webhooks` and
+`{ "url": "https://…" }`. The `secret` is returned once; store it like the API secret. Manage them with the
+webhook endpoints in the [Endpoints](#endpoints) table.
 
 **Events:**
 - `job.created`
 - `job.status_changed`
 - `job.tracking_added`
 - `job.intake_failed`
-- `ping`, sent by the test button
+- `ping`, sent by the test button or `POST https://mxapi.ai/api/external/v1/webhooks/{id}/test`
 
 **Headers:** every request carries `X-ESP-Event`, `X-ESP-Event-Id` and `X-ESP-Signature: t={unix},v1={hex}`.
 
@@ -422,9 +543,12 @@ A new webhook's first run only records the current state; you get events for cha
 
 ## Debugging checklist
 
-- **`400 invalid_request` on `order.customerCode`:** add your ESP customer code to the order.
+- **`400 invalid_request` on `order.customerCode`:** add your customer code to the order.
+- **`400 invalid_type`:** send `"type": "Order"` or `"type": "PriceRequest"` at the top level, next to `order`.
+- **`422 price_request_mismatch`:** a job changed since it was priced. Send a new PriceRequest, or leave
+  `priceRequestId` out so the Order is priced on arrival.
 - **Token refused or `401`:**
-  - check that `ESP_CLIENT_ID` and `ESP_CLIENT_SECRET` are set and belong to the same key;
+  - check that `MXAPI_CLIENT_ID` and `MXAPI_CLIENT_SECRET` are set and belong to the same key;
   - check that the key isn't revoked;
   - a token lasts 15 minutes, so get a new one.
 - **`400 invalid_order` on `productName`:** use a name exactly as it appears in `catalog.products`, or your SKU in
@@ -434,5 +558,6 @@ A new webhook's first run only records the current state; you get events for cha
   - a URL must be public https, reachable without a login, and return a PDF;
   - an uploaded file must have finished uploading and be a PDF.
 - **`409` on resubmit:** you changed the order but kept the reference. Use a new reference.
-- **Stuck in `received` for more than a few minutes:** check `GET jobs/{ref}` for `intake.error`, then contact ESP
-  with the `orderReference` and `receiptId`.
+- **Stuck in `received` for more than a few minutes:** check
+  `GET https://mxapi.ai/api/external/v1/jobs/{orderReference}` for `intake.error`, then contact PrintMX with the
+  `orderReference` and `receiptId`.

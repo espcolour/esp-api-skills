@@ -10,19 +10,26 @@ Or set environment variables (they win over the saved login; use them in CI):
   MXAPI_CLIENT_SECRET the key's secret, shown once in MXAPI
   MXAPI_BASE_URL      optional, default https://mxapi.ai
 
-Usage:
+Usage (every call goes to https://mxapi.ai unless MXAPI_BASE_URL says otherwise):
   python esp_api.py login                        sign in with the browser (run it again if it says it is still waiting)
   python esp_api.py logout                       forget the saved key on this computer
   python esp_api.py whoami                       check the key works (prints the client id and token lifetime only)
-  python esp_api.py get /api/external/v1/catalog
-  python esp_api.py get /api/external/v1/jobs/TEST-1001
-  python esp_api.py quote order.json             POST quotes: print price ex VAT and delivery (nothing is created)
-  python esp_api.py validate order.json          POST jobs?validateOnly=true (nothing is created)
-  python esp_api.py submit order.json            POST jobs (creates the order; live keys print and charge)
-  python esp_api.py upload artwork.pdf           upload a PDF; prints the esp-file:// URL for artworkUrl
-  python esp_api.py update TEST-1001 order.json  PUT jobs/TEST-1001 (replaces the order until production starts)
-  python esp_api.py cancel TEST-1001             cancel the order until production starts
+  python esp_api.py get /api/external/v1/catalog GET any API path, e.g. the catalog or /api/external/v1/jobs/TEST-1001
+  python esp_api.py price order.json             POST /api/external/v1/jobs as {"type": "PriceRequest"}: prices only,
+                                                 kept 7 days, never sent to production (`quote` does the same)
+  python esp_api.py price-request PR-1A2B3C4D    GET /api/external/v1/price-requests/PR-1A2B3C4D
+  python esp_api.py validate order.json          POST /api/external/v1/jobs?validateOnly=true as an Order (creates nothing)
+  python esp_api.py submit order.json            POST /api/external/v1/jobs as {"type": "Order"} (sandbox keys: held,
+                                                 never printed; live keys: printed, shipped and charged)
+  python esp_api.py update TEST-1001 order.json  PUT /api/external/v1/jobs/TEST-1001 as an Order (until production starts)
+  python esp_api.py cancel TEST-1001             POST /api/external/v1/jobs/TEST-1001/cancel (until production starts)
+  python esp_api.py upload artwork.pdf           POST /api/external/v1/files; prints the esp-file:// URL for artworkUrl
   python esp_api.py version                      print this copy's skill fingerprint
+
+order.json is {"order": {...}} (a "type" in the file is kept for validate/submit/update; price always sends
+"PriceRequest"). To order at the prices of a price request, put "priceRequestId": "PR-..." in the order; without
+it the order is priced when it arrives and the answer says which price request was used. Never set
+jobPricing.productionPrice: MXAPI sets it.
 
 The secret and access token are never printed. Exit code 0 on a 2xx answer, 1 otherwise.
 Once a day it checks whether a newer version of this skill is out and says so on stderr (MXAPI_SKIP_UPDATE_CHECK=1 to stop).
@@ -214,14 +221,21 @@ def authed(method, path, body=None, content_type=None):
     return call(method, path, body, headers)
 
 
-def read_order(file_name):
+def read_order(file_name, kind=None):
+    """The file as JSON bytes, with a top-level "type": kind forced ("PriceRequest") or defaulted ("Order")."""
     with open(file_name, "rb") as handle:
         body = handle.read()
     try:
-        json.loads(body)
+        data = json.loads(body)
     except ValueError as error:
         fail(f"{file_name} is not valid JSON: {error}")
-    return body
+    if not isinstance(data, dict):
+        fail(f"{file_name} must be a JSON object: {{\"order\": {{ ... }}}}")
+    if kind == "PriceRequest":
+        data["type"] = kind
+    elif kind and not data.get("type"):
+        data = {"type": kind, **data}
+    return json.dumps(data).encode("utf-8")
 
 
 def upload(file_name):
@@ -288,6 +302,9 @@ def check_for_update():
 
 
 def main(args):
+    if args and args[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return
     if not args:
         fail(__doc__)
     if args[0] == "version":
@@ -306,16 +323,18 @@ def main(args):
                           "sandbox": client_id.startswith("esp_test_"), "credentials": source}, indent=2))
     elif command == "get" and len(args) == 2:
         show(*authed("GET", args[1]))
-    elif command == "quote" and len(args) == 2:
-        show(*authed("POST", "/api/external/v1/quotes", read_order(args[1]), "application/json"))
+    elif command in ("price", "quote") and len(args) == 2:
+        show(*authed("POST", "/api/external/v1/jobs", read_order(args[1], "PriceRequest"), "application/json"))
+    elif command == "price-request" and len(args) == 2:
+        show(*authed("GET", "/api/external/v1/price-requests/" + urllib.parse.quote(args[1].strip(), safe="")))
     elif command in ("validate", "submit") and len(args) == 2:
         query = "?validateOnly=true" if command == "validate" else ""
-        show(*authed("POST", "/api/external/v1/jobs" + query, read_order(args[1]), "application/json"))
+        show(*authed("POST", "/api/external/v1/jobs" + query, read_order(args[1], "Order"), "application/json"))
     elif command == "upload" and len(args) == 2:
         upload(args[1])
     elif command == "update" and len(args) == 3:
         ref = urllib.parse.quote(args[1], safe="")
-        show(*authed("PUT", "/api/external/v1/jobs/" + ref, read_order(args[2]), "application/json"))
+        show(*authed("PUT", "/api/external/v1/jobs/" + ref, read_order(args[2], "Order"), "application/json"))
     elif command == "cancel" and len(args) == 2:
         ref = urllib.parse.quote(args[1], safe="")
         show(*authed("POST", "/api/external/v1/jobs/" + ref + "/cancel", b"{}", "application/json"))
