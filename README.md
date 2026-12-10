@@ -15,6 +15,7 @@ Set up the MXAPI print-jobs skill for me from https://github.com/espcolour/esp-a
 
 1. Install it:
    - If you are Claude Code, run in a terminal: claude plugin marketplace add espcolour/esp-api-skills; claude plugin install esp-print-jobs@espcolour
+     Then turn on auto-update so new versions arrive by themselves: type /plugin, open Marketplaces, choose espcolour and enable auto-update (or, if you can edit my settings, add "autoUpdate": true to the espcolour entry under extraKnownMarketplaces in ~/.claude/settings.json).
      Then tell me to restart Claude Code (or type /reload-plugins). If you can't run that, ask me to type: /plugin marketplace add espcolour/esp-api-skills and /plugin install esp-print-jobs@espcolour
    - Otherwise, clone https://github.com/espcolour/esp-api-skills and add plugins/esp-print-jobs/skills/esp-print-jobs (SKILL.md and scripts/) to your skills or project instructions, and follow that SKILL.md from now on.
    - If there's an older copy in ~/.claude/skills/esp-print-jobs, tell me and offer to remove it so only one version is loaded.
@@ -51,7 +52,7 @@ Every call goes to `https://mxapi.ai`, for example:
 
 The [SKILL.md](plugins/esp-print-jobs/skills/esp-print-jobs/SKILL.md) lists every endpoint.
 
-## Claude Code by hand (updates itself)
+## Claude Code by hand
 
 Type these in Claude Code:
 
@@ -66,8 +67,11 @@ Or in a terminal:
 claude plugin marketplace add espcolour/esp-api-skills; claude plugin install esp-print-jobs@espcolour
 ```
 
-New versions arrive automatically when Claude Code refreshes the marketplace (or run
-`/plugin marketplace update espcolour`). If you have an older downloaded copy in `~/.claude/skills/esp-print-jobs`,
+**Then switch on auto-update, once.** Claude Code only auto-updates Anthropic's own marketplaces by default, so
+type `/plugin`, open **Marketplaces**, choose **espcolour** and enable auto-update. (Or add `"autoUpdate": true` to
+the `espcolour` entry under `extraKnownMarketplaces` in `~/.claude/settings.json`.) New versions then arrive when
+Claude Code starts and apply after a restart. Without it you stay on the version you installed until you run
+`/plugin marketplace update espcolour` and `/plugin update esp-print-jobs@espcolour`. If you have an older downloaded copy in `~/.claude/skills/esp-print-jobs`,
 delete it so Claude doesn't load two versions.
 
 ### For your whole team
@@ -79,7 +83,8 @@ asked to install the skill, and it stays up to date for all of them:
 {
   "extraKnownMarketplaces": {
     "espcolour": {
-      "source": { "source": "github", "repo": "espcolour/esp-api-skills" }
+      "source": { "source": "github", "repo": "espcolour/esp-api-skills" },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {
