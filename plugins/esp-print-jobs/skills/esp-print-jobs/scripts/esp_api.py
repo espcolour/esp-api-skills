@@ -295,6 +295,7 @@ def check_for_update():
             print("A newer version of the MXAPI print-jobs skill is available.\n"
                   "  Claude Code plugin: run /plugin marketplace update espcolour (or restart Claude Code).\n"
                   f"  Claude app: download {SKILL_ZIP} and upload it under Settings > Capabilities > Skills.\n"
+                  "  Cursor / Grok Build: paste the MXAPI setup prompt again, or refresh the plugin in the app.\n"
                   "  Other assistants: get the latest SKILL.md from https://github.com/espcolour/esp-api-skills",
                   file=sys.stderr)
     except Exception:

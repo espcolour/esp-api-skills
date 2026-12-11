@@ -1,0 +1,12 @@
+{
+  "name": "mxapi",
+  "owner": { "name": "PrintMX" },
+  "metadata": { "description": "AI skills for pricing and sending print jobs to PrintMX through MXAPI (mxapi.ai)." },
+  "plugins": [
+    {
+      "name": "esp-print-jobs",
+      "source": "./plugins/esp-print-jobs",
+      "description": "Price and send print jobs to PrintMX through MXAPI (mxapi.ai) and follow them to despatch."
+    }
+  ]
+}

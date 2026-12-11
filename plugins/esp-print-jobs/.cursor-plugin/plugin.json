@@ -1,0 +1,7 @@
+{
+  "name": "esp-print-jobs",
+  "description": "Price and send print jobs to PrintMX through MXAPI (mxapi.ai) and follow them to despatch.",
+  "author": { "name": "PrintMX" },
+  "homepage": "https://mxapi.ai/portal",
+  "keywords": ["print", "printmx", "mxapi", "orders", "api"]
+}

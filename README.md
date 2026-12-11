@@ -6,9 +6,9 @@ reference is at [mxapi.ai/docs](https://mxapi.ai/docs).
 
 ## Set up in one step (recommended)
 
-Open your AI assistant (Claude Code, Codex, Cursor or another that can run commands) and paste this. It installs
-the skill, keeps it up to date and signs you in: you only click **Authorise** in the browser. Already using the
-downloaded .zip? Paste it too, to get updates automatically.
+Open your AI assistant (Claude Code, Cursor / Grok Build, Codex or another that can run commands) and paste this. It
+installs the skill and signs you in: you only click **Authorise** in the browser. In Claude Code it also switches on
+automatic updates; in other assistants, paste it again to get the latest version.
 
 ```text
 Set up the MXAPI print-jobs skill for me from https://github.com/espcolour/esp-api-skills
@@ -17,6 +17,7 @@ Set up the MXAPI print-jobs skill for me from https://github.com/espcolour/esp-a
    - If you are Claude Code, run in a terminal: claude plugin marketplace add espcolour/esp-api-skills; claude plugin install esp-print-jobs@espcolour
      Then turn on auto-update so new versions arrive by themselves: type /plugin, open Marketplaces, choose espcolour and enable auto-update (or, if you can edit my settings, add "autoUpdate": true to the espcolour entry under extraKnownMarketplaces in ~/.claude/settings.json).
      Then tell me to restart Claude Code (or type /reload-plugins). If you can't run that, ask me to type: /plugin marketplace add espcolour/esp-api-skills and /plugin install esp-print-jobs@espcolour
+   - If you are Cursor (now called Grok Build), clone https://github.com/espcolour/esp-api-skills into a temporary folder and copy plugins/esp-print-jobs/skills/esp-print-jobs (SKILL.md and scripts/) to ~/.cursor/skills/esp-print-jobs, replacing any copy already there. Then follow that SKILL.md. Tell me that this copy doesn't update itself: pasting this prompt again gets the latest version.
    - Otherwise, clone https://github.com/espcolour/esp-api-skills and add plugins/esp-print-jobs/skills/esp-print-jobs (SKILL.md and scripts/) to your skills or project instructions, and follow that SKILL.md from now on.
    - If there's an older copy in ~/.claude/skills/esp-print-jobs, tell me and offer to remove it so only one version is loaded.
 2. Sign me in: run python scripts/esp_api.py login from the skill folder. My browser opens the MXAPI portal; I'll check the code matches and click Authorise. Never ask me to paste a key or secret.
@@ -98,7 +99,21 @@ asked to install the skill, and it stays up to date for all of them:
 Download [`esp-print-jobs.zip`](https://mxapi.ai/portal/esp-print-jobs.zip) and upload it under
 Settings → Capabilities → Skills. The skill's helper script tells you when a newer version is available.
 
-## Other assistants (ChatGPT, Cursor, Copilot…)
+## Cursor / Grok Build
+
+Cursor was renamed Grok Build in late 2026; the steps are the same under either name. The setup prompt above is the
+quickest way. To install it from the app instead:
+
+1. Open **Customize** and choose to import a marketplace from a GitHub repository.
+2. Paste `https://github.com/espcolour/esp-api-skills`.
+3. Find **esp-print-jobs** and select **Install**.
+
+Then ask the agent: *"Sign me in to MXAPI."* To use the skill by name, type `/esp-print-jobs` in the chat.
+
+**Updates:** don't count on automatic ones. A copy made by the setup prompt stays as it is until you paste the prompt
+again; a marketplace install is refreshed from the app. The skill's helper script tells you when a newer version is out.
+
+## Other assistants (ChatGPT, Copilot…)
 
 Add [`SKILL.md`](plugins/esp-print-jobs/skills/esp-print-jobs/SKILL.md) to your project or instructions.
 
