@@ -56,7 +56,8 @@ and never goes to production.
 2. **Sign-in:** if `whoami` says "Not signed in", run `python scripts/esp_api.py login` and ask the user to click
    **Authorise** in the browser. Don't ask them to set environment variables unless they want to.
 3. **"What would it cost?"** Send a **PriceRequest** (`price order.json`). Show the user each job's price, the
-   total, the service level and the `priceRequestId`, and say prices are print only, excluding VAT and delivery.
+   total and the `priceRequestId`, and say prices include delivery to one UK address and exclude VAT. There is one
+   price per job: don't offer other service levels.
    A price request is never printed or charged, so it is safe with any key.
 4. **Ordering:**
    - Every body you send to `POST https://mxapi.ai/api/external/v1/jobs` has `"type"`: `"PriceRequest"` or
@@ -176,16 +177,18 @@ A body without `type` is treated as an Order (for older integrations); always se
 ### Price request: "what would it cost?"
 
 `python scripts/esp_api.py price order.json` sends the file as a PriceRequest (`quote` does the same). Use the
-same order JSON as an Order; artwork and delivery addresses aren't needed.
+same order JSON as an Order; artwork isn't needed. Include the delivery postcode if you know it: without one, the
+job is priced to UK mainland.
 
 - **Never goes to production**, with a sandbox key or a live key. Nothing is printed or charged.
 - Answer `200`: `type: "PriceRequest"`, `priceRequestId` (e.g. `PR-1A2B3C4D`; `quoteId` is the same value and is
   deprecated), `serviceLevel`, `totalExVat`, `quotedAt`, `validUntil`, `notes`, and `jobs[]`:
-  - `status: "priced"` with `priceExVat` at the order's `serviceLevel`, and `services` with the `saver`,
-    `standard` and `express` price, working days and dispatch date where available;
-  - or `status: "price_on_request"` with `code` and `message`: it can't be priced automatically.
+  - `status: "priced"` with `priceExVat`, the one price for the job, plus `workingDays` and `dispatchDate`;
+  - or `status: "price_on_request"` with `code`, `message` and sometimes `field` (what to change): it can't be
+    priced automatically.
   - `totalExVat` is the sum, or `null` if any job is `price_on_request`.
-- Prices are trade prices for **print only**: VAT and delivery are not included (`deliveryIncluded: false`).
+- Each price is the **full price for the job**: Standard turnaround, including delivery to one UK address, excluding
+  VAT (`deliveryIncluded: true`). The minimum is £25 per job. Jobs going to more than one address, or outside the UK, are `price_on_request`.
 - Kept in MXAPI for **7 days**. Read it again with `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}`
   (`python scripts/esp_api.py price-request PR-1A2B3C4D`); `expired` says whether it has run out.
 - Up to 20 jobs per request and 120 price requests per key per hour (`429`). `503`: pricing is unavailable for
@@ -198,12 +201,12 @@ Show the user the prices and the `priceRequestId`, and order only on their go-ah
 Send the Order with the id in the order:
 
 ```json
-{ "type": "Order", "order": { "orderReference": "TEST-1001", "priceRequestId": "PR-1A2B3C4D", "serviceLevel": "Standard", "jobs": [ … ] } }
+{ "type": "Order", "order": { "orderReference": "TEST-1001", "priceRequestId": "PR-1A2B3C4D", "jobs": [ … ] } }
 ```
 
-- Each job is charged the price from that request at the order's `serviceLevel` (`Saver`, `Standard` or
-  `Express`).
-- Keep the jobs as priced: quantity, size, paper, colours, finish, binding, pages and fold. Otherwise the Order is
+- Each job is charged the price from that request. Nothing is added for delivery.
+- Keep the jobs as priced: quantity, size, paper, colours, finish, binding, pages and fold. The delivery address
+  can be added or changed as long as delivering there costs no more than was priced. Otherwise the Order is
   refused with `422 price_request_mismatch` (`details` name the job) and nothing is created: send a new
   PriceRequest.
 - `422 price_request_not_found`: unknown id, or another account's. `422 price_request_expired`: older than 7 days.
@@ -257,7 +260,7 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `currency` | yes | `GBP`. |
 | `priceRequestId` | no | A `PR-…` id from a price request in the last 7 days. See above. |
 | `requiredDate` | no | `YYYY-MM-DD`: the despatch date you need. |
-| `serviceLevel` | no | `Saver`, `Standard` (default) or `Express`. Picks the price charged. |
+| `serviceLevel` | no | Leave it out: orders are priced at Standard. Anything else is not priced automatically. |
 | `description` | no | Up to 500 characters; a note for PrintMX. |
 | `jobs` | yes | 1–200 jobs (up to 20 in a price request). |
 
@@ -270,7 +273,7 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `quantity` | yes | Number of copies, at least 1. |
 | `title`, `author` | no | For books. |
 | `productionDays` | no | Working days. PrintMX works it out if you leave it out. |
-| `jobPricing` | no | Leave out `productionPrice`: MXAPI sets it. Only `deliveryPrice`, if you agreed a delivery charge with PrintMX (order `currency`, excluding VAT). |
+| `jobPricing` | no | Leave it out: MXAPI sets the price, which already includes delivery. |
 | `components` | yes | `Text`, plus `Cover` for a book or booklet; each type at most once. See below. |
 | `deliveries` | yes (Order) | At least one. See below. |
 
@@ -436,7 +439,6 @@ With more than one delivery, give each a `quantity`, and the quantities must add
   "type": "PriceRequest",
   "order": {
     "currency": "GBP",
-    "serviceLevel": "Standard",
     "jobs": [ { "...": "one or more jobs as above; artwork and deliveries optional" } ]
   }
 }
@@ -449,7 +451,6 @@ With more than one delivery, give each a `quantity`, and the quantities must add
     "orderReference": "TEST-1001",
     "priceRequestId": "PR-1A2B3C4D",
     "currency": "GBP",
-    "serviceLevel": "Standard",
     "requiredDate": "2026-12-20",
     "jobs": [ { "...": "the same jobs as priced, with artwork and deliveries" } ]
   }
