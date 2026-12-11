@@ -159,7 +159,7 @@ either of these forms:
     2. Send the raw bytes with no auth header: `curl -T a.pdf "<uploadUrl>"`.
 
 A flyer, poster or business card has one PDF, on its `Text` component. A book has two PDFs: the inside pages on
-the `Text` component, and the cover spread on the `Cover` component.
+the `Text` component, and the cover spread on the `Cover` component. A self-cover booklet has one PDF, every page on `Text`.
 
 ## 3. Price requests and orders
 
@@ -281,13 +281,13 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 
 | Field | Notes |
 |---|---|
-| `type` | `"Text"` or `"Cover"`. A single-part item (flyer, leaflet, poster, business card) is one `Text`, never a `Cover`: a lone `Cover` is turned into `Text`. A book or booklet is `Text` (inside pages) plus `Cover`. |
+| `type` | `"Text"` or `"Cover"`. A single-part item (flyer, leaflet, poster, business card) is one `Text`, never a `Cover`: a lone `Cover` is turned into `Text`. A book or booklet is `Text` (inside pages) plus `Cover`; a self-cover booklet is one `Text` with every page. |
 | `artworkUrl` | Required on an Order. See [Artwork](#2-artwork). |
 | `productSpecs.size` | **Finished trimmed size, as `"width x height mm"`**, e.g. `"148 x 210 mm"` for A5 portrait. Names such as `"A5"` are not understood by production: they are treated as A4. |
 | `productSpecs.paper` | A name from `catalog.papers`. Include the weight, e.g. `350gsm`. Names PrintMX doesn't recognise come back as warnings. |
 | `productSpecs.color` | Inks per side, `"front/back"`: `"4/4"` (colour both sides), `"4/0"` (colour one side), `"4/1"`, `"1/1"`, `"1/0"`. Defaults to `"4/4"`. |
 | `productSpecs.lamination` | Finish, e.g. `"Matt"`, `"Gloss"`, `"Soft Touch"`, or `"None"`. On a book, usually the Cover only; on a flat item, on its Text. |
-| `productSpecs.pages` | Page count. For books, the `Text` component has the inside page count. The `Cover` follows its colour: `2` pages when only the outside is printed (`4/0`), `4` when the inside is printed too (`4/4`). PrintMX sets the cover count from the colour, so never copy the inside page count onto it. Not needed for flat items. |
+| `productSpecs.pages` | Page count. For books, the `Text` component has the inside page count (for a self-cover booklet, the whole booklet). The `Cover` follows its colour: `2` pages when only the outside is printed (`4/0`), `4` when the inside is printed too (`4/4`). PrintMX sets the cover count from the colour, so never copy the inside page count onto it. Not needed for flat items. |
 | `productSpecs.orientation` | `"Portrait"` or `"Landscape"`. |
 | `productSpecs.spineWidthMm` | Spine width in mm, if you know it. Otherwise PrintMX works it out from the inside pages and the inside paper's thickness (`catalog.papers[].microns`): (pages ÷ 2) × thickness, plus 0.5 mm for perfect bound / PUR or 5.5 mm for case bound. |
 | `processing.bindingType` | E.g. `"Saddle Stitched"`, `"Perfect Bound"`, `"Wiro"`, `"Case Bound"`. |
@@ -398,7 +398,10 @@ For a single-sided flyer, use `"color": "4/0"`.
 }
 ```
 
-For a self-cover booklet, where the cover is the same paper as the inside, use the same paper on both components.
+For a **self-cover** booklet, where the cover is the same paper as the inside and is printed with it, send one `Text`
+component and no `Cover`: one PDF with every page in order, and `pages` is the whole booklet, cover pages included
+(a 16-page self-cover booklet is `"pages": 16`). Put `"processing": { "bindingType": "Saddle Stitched" }` on the `Text`.
+A laminated or heavier cover is not a self cover: send it as its own `Cover`.
 
 ### Perfect-bound book (paperback)
 
