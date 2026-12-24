@@ -187,11 +187,15 @@ job is priced to UK mainland.
   - or `status: "price_on_request"` with `code` and `message`, and sometimes `field` (what to change), `fix` (what to
     send instead), `reasons` or `offeredPages`: it can't be priced automatically. Tell the user the reason. Change the
     job only with their agreement, then send a new PriceRequest.
+  - `awaitingPrice: true` on such a job means a PrintMX estimator is pricing it by hand. Tell the user, keep the
+    `priceRequestId`, and read the price request again later (below) rather than polling: the account owner is emailed
+    when it is done. The job then has `status: "priced"`, `pricedBy: "estimator"` and perhaps a `note` and a `breakdown`, or `code: "declined"` with the
+    reason. Sending the same PriceRequest again answers with the same `priceRequestId`.
   - A priced job may have `assumed`: choices the order didn't make, such as `["White Endpapers"]`. Tell the user.
   - `totalExVat` is the sum, or `null` if any job is `price_on_request`.
 - Each price is the **full price for the job**: Standard turnaround, including delivery to one UK address, excluding
   VAT (`deliveryIncluded: true`). The minimum is £25 per job. Jobs going to more than one address, or outside the UK, are `price_on_request`.
-- Kept in MXAPI for **7 days**. Read it again with `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}`
+- Kept in MXAPI for **7 days** (30 while an estimator is pricing a job; their answer starts a new 7 days). Read it again with `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}`
   (`python scripts/esp_api.py price-request PR-1A2B3C4D`); `expired` says whether it has run out.
 - Up to 20 jobs per request and 120 price requests per key per hour (`429`). `503`: pricing is unavailable for
   now; retry shortly.
@@ -212,7 +216,12 @@ Send the Order with the id in the order:
   refused with `422 price_request_mismatch` (`details` name the job) and nothing is created: send a new
   PriceRequest.
 - `422 price_request_not_found`: unknown id, or another account's. `422 price_request_expired`: older than 7 days.
-- A job that came back `price_on_request` can't be ordered by `priceRequestId`; send the Order without it (below).
+- `422 price_request_not_priced`: an estimator hasn't priced the job yet. Wait for the price, or send the Order without the
+  id (below).
+- The user can accept or reject an estimator's price on the portal's Prices page, and download its quote document there. Ordering
+  with the `priceRequestId` accepts it, so get the user's yes first. `422 price_request_rejected`: it was rejected; send a new PriceRequest.
+- An estimator's price is for the job exactly as sent: the service level and the delivery addresses must match too.
+- A job that is `price_on_request` can't be ordered by `priceRequestId`; send the Order without it (below).
 
 ### Order without a price request
 
@@ -225,8 +234,17 @@ answer has:
 
 plus the response header `MXAPI-Price-Request-Id`. Report that id to the user, and the price charged
 (`GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}` shows it). If `unpricedJobs` is present,
-those jobs (by index) couldn't be priced automatically: PrintMX prices them afterwards. If there is no
-`priceRequest` at all, pricing was unavailable and PrintMX prices the order afterwards.
+those jobs (by index) couldn't be priced automatically.
+
+**`onHoldForPrice: true`** means a job has no price at all, so the order is **on hold** (`phase: "on_hold"`) and is not
+produced yet. An estimator prices it and the account owner is emailed. Tell the user: production starts only when the
+price is accepted, so a late answer can miss the required date. To accept it, either:
+
+- use the portal's Prices page (it can also be rejected there, with a reason), or
+- once `GET /price-requests/{priceRequestId}` shows the price, and with the user's yes, `PUT` the same order to
+  `/jobs/{orderReference}` with `"priceRequestId"` set to that id, within 7 days of the price.
+
+The order can still be changed or cancelled while it is on hold.
 
 An Order that names a `priceRequestId` gets `"priceRequest": { "priceRequestId": "PR-…", "generated": false }`.
 
@@ -507,6 +525,7 @@ Fix them before going live: an unknown field is ignored, and an unknown paper is
 - `needs_attention`: PrintMX could not create the order, for example because the artwork could not be fetched or
   was not a PDF. The reference is free again, so fix the problem and resubmit.
 - `on_hold` with `intake.sandbox: true`: a sandbox order. It is never produced.
+- `on_hold` with "production starts once you accept the price": see `onHoldForPrice` above.
 
 **Changing or cancelling:** possible until production starts. `GET` the job first: its `allowedActions` include
 `"update"` and `"cancel"` while it can still be changed.
