@@ -184,8 +184,10 @@ job is priced to UK mainland.
 - Answer `200`: `type: "PriceRequest"`, `priceRequestId` (e.g. `PR-1A2B3C4D`; `quoteId` is the same value and is
   deprecated), `serviceLevel`, `totalExVat`, `quotedAt`, `validUntil`, `notes`, and `jobs[]`:
   - `status: "priced"` with `priceExVat`, the one price for the job, plus `workingDays` and `dispatchDate`;
-  - or `status: "price_on_request"` with `code`, `message` and sometimes `field` (what to change): it can't be
-    priced automatically.
+  - or `status: "price_on_request"` with `code` and `message`, and sometimes `field` (what to change), `fix` (what to
+    send instead), `reasons` or `offeredPages`: it can't be priced automatically. Tell the user the reason. Change the
+    job only with their agreement, then send a new PriceRequest.
+  - A priced job may have `assumed`: choices the order didn't make, such as `["White Endpapers"]`. Tell the user.
   - `totalExVat` is the sum, or `null` if any job is `price_on_request`.
 - Each price is the **full price for the job**: Standard turnaround, including delivery to one UK address, excluding
   VAT (`deliveryIncluded: true`). The minimum is £25 per job. Jobs going to more than one address, or outside the UK, are `price_on_request`.
@@ -286,16 +288,16 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `productSpecs.size` | **Finished trimmed size, as `"width x height mm"`**, e.g. `"148 x 210 mm"` for A5 portrait. Names such as `"A5"` are not understood by production: they are treated as A4. |
 | `productSpecs.paper` | A name from `catalog.papers`. Include the weight, e.g. `350gsm`. Names PrintMX doesn't recognise come back as warnings. |
 | `productSpecs.color` | Inks per side, `"front/back"`: `"4/4"` (colour both sides), `"4/0"` (colour one side), `"4/1"`, `"1/1"`, `"1/0"`. Defaults to `"4/4"`. |
-| `productSpecs.lamination` | Finish, e.g. `"Matt"`, `"Gloss"`, `"Soft Touch"`, or `"None"`. On a book, usually the Cover only; on a flat item, on its Text. |
+| `productSpecs.lamination` | Finish, e.g. `"Matt"`, `"Gloss"`, `"Soft Touch"`, `"Anti-scuff"`, or `"None"`. On a book, usually the Cover only; on a flat item, on its Text. Hardbacks must have it. |
 | `productSpecs.pages` | Page count. For books, the `Text` component has the inside page count (for a self-cover booklet, the whole booklet). The `Cover` follows its colour: `2` pages when only the outside is printed (`4/0`), `4` when the inside is printed too (`4/4`). PrintMX sets the cover count from the colour, so never copy the inside page count onto it. Not needed for flat items. |
 | `productSpecs.orientation` | `"Portrait"` or `"Landscape"`. |
 | `productSpecs.spineWidthMm` | Spine width in mm, if you know it. Otherwise PrintMX works it out from the inside pages and the inside paper's thickness (`catalog.papers[].microns`): (pages ÷ 2) × thickness, plus 0.5 mm for perfect bound / PUR or 5.5 mm for case bound. |
-| `processing.bindingType` | E.g. `"Saddle Stitched"`, `"Perfect Bound"`, `"Wiro"`, `"Case Bound"`. |
+| `processing.bindingType` | E.g. `"Saddle Stitched"`, `"Perfect Bound"`, `"Wiro"`, `"Case Bound"`. Always send it for booklets and books, and make sure it agrees with the product. |
 | `processing.foldingType` | For folded leaflets: `"Half Fold"`, `"Roll Fold"`, `"Z Fold"`, `"Gate Fold"`, `"Double Parallel Fold"` or `"Cross Fold"`. Pricing needs one of these. |
 | `processing.creasing` | `true` / `false`. |
 | `processing.edge` | Corners or edge treatment, e.g. `"Round Corners"`. |
 | `processing.preDrilledHoles`, `processing.eyelets` | E.g. `"2 holes"`. |
-| `processing.spineColour`, `processing.endPaperColour`, `processing.headTailBand`, `processing.ribbon` | For case-bound books. |
+| `processing.spineColour`, `processing.endPaperColour`, `processing.headTailBand`, `processing.ribbon` | For case-bound books, by colour, e.g. `"White"`, `"Bright Red"`, or `"None"`. A price without `endPaperColour` uses white. |
 | `processing.packagingType`, `processing.envelopes` | E.g. shrink-wrapping in bundles, matching envelopes. |
 | `processing.fsc` | `true` for FSC-certified paper. |
 
@@ -552,8 +554,10 @@ A new webhook's first run only records the current state; you get events for cha
   - check that `MXAPI_CLIENT_ID` and `MXAPI_CLIENT_SECRET` are set and belong to the same key;
   - check that the key isn't revoked;
   - a token lasts 15 minutes, so get a new one.
-- **`400 invalid_order` on `productName`:** use a name exactly as it appears in `catalog.products`, or your SKU in
-  `skuCode`.
+- **`400 invalid_order` on `productName`, or `unknown_product` on a price:** use a name exactly as it appears in
+  `catalog.products`, or your SKU in `skuCode`.
+- **`binding_required`:** the job has pages, or a cover, but doesn't say how it is bound. Send `processing.bindingType`,
+  or `processing.foldingType` for folded work.
 - **Size printed wrong:** use `"width x height mm"`, never `"A5"` or `"A4"`.
 - **Artwork errors:**
   - a URL must be public https, reachable without a login, and return a PDF;
