@@ -24,6 +24,9 @@ and never goes to production.
 | `POST https://mxapi.ai/api/external/auth/token` | Get an access token (form: `grant_type=client_credentials`, `client_id`, `client_secret`). |
 | `GET https://mxapi.ai/api/external/whoami` | Check the token: which key and account it belongs to. |
 | `GET https://mxapi.ai/api/external/v1/catalog` | Your products, SKUs, papers, component types and shipping aliases. |
+| `GET https://mxapi.ai/api/external/v1/products` | Products that can be priced automatically, with product and binding ids. |
+| `GET https://mxapi.ai/api/external/v1/products/{productId}` | One product: sizes, bindings, laminations, page limits, folds. |
+| `GET https://mxapi.ai/api/external/v1/products/{productId}/papers?bindingId=…` | Its paper ids for a binding. |
 | `POST https://mxapi.ai/api/external/v1/files` | Upload a small artwork PDF (multipart field `file`). |
 | `POST https://mxapi.ai/api/external/v1/files/upload-grant` | Get a one-time upload link for a large PDF. |
 | `GET https://mxapi.ai/api/external/v1/files/{fileId}` | An uploaded file's state. |
@@ -141,6 +144,27 @@ agent, or your own integration). Credentials stay in that environment, never in 
 - `components`: `Text`, `Cover`. A single-part item is one `Text`; only books and booklets add a `Cover`.
 - `papers`: paper names, with type, gsm and thickness in microns (`microns`, when known), for `productSpecs.paper`.
 - `shipping`: your shipping aliases, for `deliveryCanonicalUri`.
+
+### Products and papers by id (the surest way to an exact price)
+
+1. `GET /products` gives each `productId` and its `bindingId`s.
+2. `GET /products/{productId}/papers?bindingId=…` gives each `paperId`, its `name`, `use` (`inside` or `cover`) and `orderable`.
+3. Send them in the PriceRequest **and** in the Order, on top of `productName`:
+
+```json
+{ "productName": "Small Format", "productId": "<productId>", "quantity": 500,
+  "components": [{ "type": "Text", "artworkUrl": "…",
+    "productSpecs": { "size": "148 x 210 mm", "color": "4/4", "paperId": "<paperId>" },
+    "processing": { "bindingId": "none" } }] }
+```
+
+- The ids are optional, and names still work. With an id, `paper` and `bindingType` can be left out; if both are sent they must agree.
+- `paperId` and `bindingId` need `productId`. For a book, put `bindingId` on the Text component.
+- Folded work also needs `processing.foldingType`.
+- A paper with `orderable: false` can be priced but not ordered by id. Choose another, or ask PrintMX.
+- Don't store the lists for long, and never invent an id: read them again (they can change).
+- A wrong id in a PriceRequest is that job's `code` (`unknown_product_id`, `unknown_binding_id`, `unknown_paper_id`, `paper_mismatch`,
+  `binding_mismatch`, `product_id_required`, `fold_required`). In an Order it is `422 invalid_ids`, with each problem in `details`.
 
 ## 2. Artwork
 
