@@ -325,6 +325,7 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `requiredDate` | no | `YYYY-MM-DD`: the despatch date you need. |
 | `serviceLevel` | no | `Standard` (when left out), `Saver` or `Express`: how fast it is made, and the price. Send the one that was priced. |
 | `description` | no | Up to 500 characters; a note for PrintMX. |
+| `poNumber` | no | Up to 35 characters. Kept on the order and shown on invoices as its reference. |
 | `clientSuppliedPackingSlip` | no | Your own packing slip, printed and sent with each delivery. See [Your own packing slip](#your-own-packing-slip). |
 | `jobs` | yes | 1–200 jobs (up to 20 in a price request). |
 
@@ -378,6 +379,7 @@ How these fields are used:
 | `addressLine1`, `city` | yes | `addressLine2`, `county` and `postcode` are optional, but give the postcode for UK addresses. |
 | `country` | yes | ISO 3166-1 alpha-2, e.g. `GB`. |
 | `email`, `phone` | no | Recommended: the carrier uses them. |
+| `deliveryInstructions` | no | Up to 75 characters, e.g. `"Deliver to the loading bay, ring 10 minutes before"`. Printed on the delivery note, and passed to the driver when the carrier is DX. Other carriers don't receive it, so put anything they need in the address too. |
 | `quantity` | with 2+ deliveries | Copies to this address. All delivery quantities must add up to the job quantity. |
 | `deliveryCanonicalUri` | no | One of your `catalog.shipping` aliases. Leave it out for PrintMX's default service. |
 
@@ -556,7 +558,7 @@ Fix them before going live: an unknown field is ignored, and an unknown paper is
 ## 6. Follow the order
 
 `GET https://mxapi.ai/api/external/v1/jobs/{orderReference}` returns:
-- `phase` and PrintMX `status`;
+- `phase` and PrintMX `status`, and your `poNumber`;
 - intake details: if `intake.error` is set, read it, fix the order and resubmit;
 - production progress for each component;
 - `deliveries[]` with `carrier`, `trackingNumber` and `trackingUrl`;
