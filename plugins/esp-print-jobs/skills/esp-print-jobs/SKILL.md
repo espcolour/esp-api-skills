@@ -185,6 +185,17 @@ either of these forms, up to 2 GB:
 A flyer, poster or business card has one PDF, on its `Text` component. A book has two PDFs: the inside pages on
 the `Text` component, and the cover spread on the `Cover` component. A self-cover booklet has one PDF, every page on `Text`.
 
+### Your own packing slip
+
+Send your packing slip as a PDF in `order.clientSuppliedPackingSlip`, as a public https URL or an upload
+(`esp-file://{fileId}`), like artwork. It is printed in black on a 100 × 150 mm label with the courier label.
+
+- One page, up to 10 MB. Make it 100 × 150 mm: a larger page is scaled down to fit, so small text may not be readable.
+- One slip is printed for each delivery, not each box.
+- Every delivery on the order gets the same slip. To send a different slip to each address, send a separate Order for each.
+- An upload that isn't one readable page is refused with `400 invalid_order`. A URL is fetched after the order is
+  accepted, so a problem with it shows on the job as `needs_attention`, and no order is made.
+
 ## 3. Price requests and orders
 
 Both go to `POST https://mxapi.ai/api/external/v1/jobs` with `Content-Type: application/json`, and the body says
@@ -314,6 +325,7 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `requiredDate` | no | `YYYY-MM-DD`: the despatch date you need. |
 | `serviceLevel` | no | `Standard` (when left out), `Saver` or `Express`: how fast it is made, and the price. Send the one that was priced. |
 | `description` | no | Up to 500 characters; a note for PrintMX. |
+| `clientSuppliedPackingSlip` | no | Your own packing slip, printed and sent with each delivery. See [Your own packing slip](#your-own-packing-slip). |
 | `jobs` | yes | 1–200 jobs (up to 20 in a price request). |
 
 #### Job fields
