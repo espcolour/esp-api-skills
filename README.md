@@ -31,7 +31,7 @@ you clearly ask.
 
 - **"What would 500 A5 flyers on 170gsm silk cost?"** The assistant sends a price request and shows the price,
   including UK delivery and excluding VAT, with a `priceRequestId` such as
-  `PR-1A2B3C4D`. A price request is kept for 7 days and is never sent to production.
+  `PR-1A2B3C4D`. A price request is kept for 30 days and is never sent to production.
 - **"Order that."** It sends the order with that `priceRequestId`, so you are charged exactly what you were quoted.
 - **"Order 250 business cards."** Without a prior price, the order is priced when it arrives; the assistant tells
   you the price request it was charged from.

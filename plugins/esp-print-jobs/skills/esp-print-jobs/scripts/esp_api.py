@@ -16,7 +16,7 @@ Usage (every call goes to https://mxapi.ai unless MXAPI_BASE_URL says otherwise)
   python esp_api.py whoami                       check the key works (prints the client id and token lifetime only)
   python esp_api.py get /api/external/v1/catalog GET any API path, e.g. the catalog or /api/external/v1/jobs/TEST-1001
   python esp_api.py price order.json             POST /api/external/v1/jobs as {"type": "PriceRequest"}: prices only,
-                                                 kept 7 days, never sent to production (`quote` does the same)
+                                                 kept 30 days, never sent to production (`quote` does the same)
   python esp_api.py price-request PR-1A2B3C4D    GET /api/external/v1/price-requests/PR-1A2B3C4D
   python esp_api.py validate order.json          POST /api/external/v1/jobs?validateOnly=true as an Order (creates nothing)
   python esp_api.py submit order.json            POST /api/external/v1/jobs as {"type": "Order"} (sandbox keys: held,

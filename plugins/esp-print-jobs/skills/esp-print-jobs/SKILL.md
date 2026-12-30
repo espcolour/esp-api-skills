@@ -30,8 +30,8 @@ and never goes to production.
 | `POST https://mxapi.ai/api/external/v1/files` | Upload a small artwork PDF (multipart field `file`). |
 | `POST https://mxapi.ai/api/external/v1/files/upload-grant` | Get a one-time upload link for a large PDF. |
 | `GET https://mxapi.ai/api/external/v1/files/{fileId}` | An uploaded file's state. |
-| `POST https://mxapi.ai/api/external/v1/jobs` with `"type": "PriceRequest"` | Price an order. Kept 7 days; never sent to production. |
-| `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}` | Read a price request again (yours, last 7 days). |
+| `POST https://mxapi.ai/api/external/v1/jobs` with `"type": "PriceRequest"` | Price an order. Kept 30 days; never sent to production. |
+| `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}` | Read a price request again (yours, last 30 days). |
 | `POST https://mxapi.ai/api/external/v1/jobs` with `"type": "Order"` | Send an order to production (sandbox keys: held, never printed). |
 | `POST https://mxapi.ai/api/external/v1/jobs?validateOnly=true` | Check an Order; creates nothing. |
 | `GET https://mxapi.ai/api/external/v1/jobs?phase=&limit=&cursor=&channel=` | List your jobs, newest first. |
@@ -59,7 +59,7 @@ and never goes to production.
 2. **Sign-in:** if `whoami` says "Not signed in", run `python scripts/esp_api.py login` and ask the user to click
    **Authorise** in the browser. Don't ask them to set environment variables unless they want to.
 3. **"What would it cost?"** Send a **PriceRequest** (`price order.json`). Show the user each job's price, the
-   total and the `priceRequestId`, and say prices include delivery to one UK address and exclude VAT. There is one
+   total and the `priceRequestId`, and say prices include UK delivery and exclude VAT. There is one
    price per job: don't offer other service levels.
    A price request is never printed or charged, so it is safe with any key.
 4. **Ordering:**
@@ -169,7 +169,7 @@ agent, or your own integration). Credentials stay in that environment, never in 
 ## 2. Artwork
 
 Not needed for a price request. For an Order, each component needs one print-ready PDF in `artworkUrl`, in
-either of these forms:
+either of these forms, up to 2 GB:
 
 - **A public https URL** that PrintMX can fetch with a plain GET. No credentials in the URL, no redirects, and the
   host must be public.
@@ -217,11 +217,19 @@ job is priced to UK mainland.
     reason. Sending the same PriceRequest again answers with the same `priceRequestId`.
   - A priced job may have `assumed`: choices the order didn't make, such as `["White Endpapers"]`. Tell the user.
   - `totalExVat` is the sum, or `null` if any job is `price_on_request`.
-- Each price is the **full price for the job**: Standard turnaround, including delivery to one UK address, excluding
-  VAT (`deliveryIncluded: true`). The minimum is £25 per job. Jobs going to more than one address, or outside the UK, are `price_on_request`.
-- Kept in MXAPI for **7 days** (30 while an estimator is pricing a job; their answer starts a new 7 days). Read it again with `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}`
+- Each price is the **full price for the job**, including delivery to every UK address on it, excluding VAT
+  (`deliveryIncluded: true`). The minimum is £25 per job. Jobs going outside the UK are `price_on_request`.
+- **Speed:** `order.serviceLevel` is `Standard` (when left out), `Saver` or `Express`, and the prices are for that one. To
+  compare speeds, send one PriceRequest for each. Order with the same `serviceLevel` as was priced. An account
+  without a price for a speed gets `price_on_request` with `service_level_not_priced`.
+- **Several addresses:** price them as one job with every address in `deliveries` (up to 50), never as a job each: that
+  charges for making it again each time. Each delivery needs a `quantity`, and they must add up to the job's.
+- Send the postcodes for an exact price. London's congestion zone, the Isle of Wight, Northern Ireland, the Scottish Highlands and the
+  offshore islands cost more. Without a postcode it is priced to UK mainland.
+- `workingDays` and `dispatchDate` count from the day of the price request; `dispatchDate` moves on if you order later.
+- Kept in MXAPI for **30 days** (an estimator's answer starts a new 30 days). Read it again with `GET https://mxapi.ai/api/external/v1/price-requests/{priceRequestId}`
   (`python scripts/esp_api.py price-request PR-1A2B3C4D`); `expired` says whether it has run out.
-- Up to 20 jobs per request and 120 price requests per key per hour (`429`). `503`: pricing is unavailable for
+- Up to 20 jobs per request and 300 price requests per key per hour (`429`). `503`: pricing is unavailable for
   now; retry shortly.
 
 Show the user the prices and the `priceRequestId`, and order only on their go-ahead.
@@ -239,7 +247,7 @@ Send the Order with the id in the order:
   can be added or changed as long as delivering there costs no more than was priced. Otherwise the Order is
   refused with `422 price_request_mismatch` (`details` name the job) and nothing is created: send a new
   PriceRequest.
-- `422 price_request_not_found`: unknown id, or another account's. `422 price_request_expired`: older than 7 days.
+- `422 price_request_not_found`: unknown id, or another account's. `422 price_request_expired`: older than 30 days.
 - `422 price_request_not_priced`: an estimator hasn't priced the job yet. Wait for the price, or send the Order without the
   id (below).
 - The user can accept or reject an estimator's price on the portal's Prices page, and download its quote document there. Ordering
@@ -266,7 +274,7 @@ price is accepted, so a late answer can miss the required date. To accept it, ei
 
 - use the portal's Prices page (it can also be rejected there, with a reason), or
 - once `GET /price-requests/{priceRequestId}` shows the price, and with the user's yes, `PUT` the same order to
-  `/jobs/{orderReference}` with `"priceRequestId"` set to that id, within 7 days of the price.
+  `/jobs/{orderReference}` with `"priceRequestId"` set to that id, within 30 days of the price.
 
 The order can still be changed or cancelled while it is on hold.
 
@@ -276,8 +284,8 @@ An Order that names a `priceRequestId` gets `"priceRequest": { "priceRequestId":
 
 | | Price request | Order |
 |---|---|---|
-| Sandbox key (`esp_test_…`) | Priced, kept 7 days, never in production | Created and **held**: never printed (`on_hold`, `intake.sandbox: true`) |
-| Live key (`esp_live_…`) | Priced, kept 7 days, never in production | **Printed, shipped and charged** |
+| Sandbox key (`esp_test_…`) | Priced, kept 30 days, never in production | Created and **held**: never printed (`on_hold`, `intake.sandbox: true`) |
+| Live key (`esp_live_…`) | Priced, kept 30 days, never in production | **Printed, shipped and charged** |
 
 `?validateOnly=true` (`validate order.json`) checks an Order and creates nothing, with either key.
 
@@ -302,9 +310,9 @@ for books and booklets, `Cover`), each with its own artwork and specifications, 
 | `orderReference` | yes (Order) | 1–80 characters: letters, digits, `.`, `_` or `-`, starting with a letter or digit. Your key for this order; stored in upper case. |
 | `customerCode` | no | Leave it out. MXAPI takes your customer from your API key and ignores any value sent. |
 | `currency` | yes | `GBP`. |
-| `priceRequestId` | no | A `PR-…` id from a price request in the last 7 days. See above. |
+| `priceRequestId` | no | A `PR-…` id from a price request in the last 30 days. See above. |
 | `requiredDate` | no | `YYYY-MM-DD`: the despatch date you need. |
-| `serviceLevel` | no | Leave it out: orders are priced at Standard. Anything else is not priced automatically. |
+| `serviceLevel` | no | `Standard` (when left out), `Saver` or `Express`: how fast it is made, and the price. Send the one that was priced. |
 | `description` | no | Up to 500 characters; a note for PrintMX. |
 | `jobs` | yes | 1–200 jobs (up to 20 in a price request). |
 
@@ -354,7 +362,7 @@ How these fields are used:
 
 | Field | Required | Notes |
 |---|---|---|
-| `contactName` or `company` | one of them | |
+| `contactName` or `company` | one of them | An order with neither is refused. |
 | `addressLine1`, `city` | yes | `addressLine2`, `county` and `postcode` are optional, but give the postcode for UK addresses. |
 | `country` | yes | ISO 3166-1 alpha-2, e.g. `GB`. |
 | `email`, `phone` | no | Recommended: the carrier uses them. |
@@ -521,7 +529,7 @@ Leave out `priceRequestId` to have the Order priced when it arrives. Never add `
 | `409 order_reference_in_use` | The reference was used before for different content, or by another channel. Use a new reference. |
 | `415 unsupported_media_type` | The request wasn't JSON. Send `Content-Type: application/json`. |
 | `422 price_request_mismatch` / `price_request_not_found` / `price_request_expired` | The Order's `priceRequestId` can't be used. Nothing was created. |
-| `429 rate_limited` | More than 120 price requests this hour. |
+| `429 rate_limited` | More than 300 price requests this hour. |
 | `503` | Pricing unavailable (PriceRequest), or a `validateOnly` call while PrintMX is unreachable: retry shortly. |
 | `401` / `403` | The token is missing or has expired, or the key lacks the scope needed. |
 
@@ -572,19 +580,30 @@ Set up a webhook in the portal, or with `POST https://mxapi.ai/api/external/v1/w
 webhook endpoints in the [Endpoints](#endpoints) table.
 
 **Events:**
-- `job.created`
-- `job.status_changed`
-- `job.tracking_added`
-- `job.intake_failed`
+- `job.created`: the order exists in production.
+- `job.status_changed`: the first time an order reaches each `status`. Checked every minute, so a status that lasts only seconds can be
+  missed, and going back to an earlier status isn't sent again. A changed despatch date alone sends nothing.
+- `job.tracking_added`: a parcel has a tracking number. Sent once for each, so a part despatch sends one for each parcel as it goes.
+- `job.intake_failed`: the order could not be created; `message` says why.
 - `ping`, sent by the test button or `POST https://mxapi.ai/api/external/v1/webhooks/{id}/test`
 
 **Headers:** every request carries `X-ESP-Event`, `X-ESP-Event-Id` and `X-ESP-Signature: t={unix},v1={hex}`.
+
+**Body:** the same for every event; a field with nothing to say is left out.
+
+```json
+{ "event": "job.tracking_added", "eventId": "wh:12:order:880120:tracking:…", "occurredUtc": "2027-01-06T10:15:00Z",
+  "orderReference": "PO-1001", "productionOrderId": 880120, "phase": "despatched", "status": "…", "statusId": 1,
+  "requiredDespatchDate": "2027-01-06T00:00:00",
+  "parcels": [ { "deliveryId": 1, "carrier": "DX", "trackingNumber": "…", "trackingUrl": "https://…", "despatchedUtc": "…", "status": "…" } ] }
+```
 
 **Verifying a request:**
 - Compute `hex(HMAC-SHA256(secret, "{t}.{raw body}"))` and compare it with `v1` in constant time.
 - Reject an old `t`.
 - De-duplicate on `X-ESP-Event-Id`: a retry resends the same id.
-- Answer `2xx` quickly. Failed deliveries are retried with backoff.
+- Answer `2xx` quickly. A failed delivery is tried up to 8 times over about 4 hours, waiting longer each time, then dropped.
+  Read open orders now and then as well, in case your endpoint was down for longer.
 
 A new webhook's first run only records the current state; you get events for changes after that.
 
